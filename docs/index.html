@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f5f1" id="themeColor">
+<title>HCIP-Datacom 821 / 831</title>
+<script>(function(){try{var s=JSON.parse(localStorage.getItem("hcip3.settings")||"{}");if(s.eye){document.documentElement.classList.add("dark");var m=document.getElementById("themeColor");if(m)m.content="#000000";}if(s.showSearch){document.documentElement.classList.add("show-search");}}catch(e){}})();</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <button class="brand" data-act="home">
+      <span class="logo">HC</span>
+      <span class="brand-t"><b id="brandTitle">H12-821</b><i id="brandSub">HCIP-Datacom</i></span>
+    </button>
+    <div class="topright">
+      <div class="segmented small" id="viewSwitch">
+        <button data-view="practice">练习</button>
+        <button data-view="examConfig">模拟考试</button>
+      </div>
+      <div class="searchbox">
+        <input id="search" type="search" enterkeyhint="search" placeholder="搜题干 / 解析" autocomplete="off">
+        <button type="button" class="search-go" data-act="doSearch" title="搜索">🔍</button>
+      </div>
+      <button class="icon-btn" data-act="settings" title="设置">⚙</button>
+      <button class="icon-btn" data-act="eye" title="切换深色/浅色">◐</button>
+    </div>
+  </header>
+  <main class="stage" id="stage"></main>
+  <div class="lightbox" id="lightbox"><button type="button" class="lightbox-close" aria-label="关闭">×</button><img alt=""></div>
+  <div class="modal-wrap" id="modal"></div>
+  <div class="toast" id="toast"></div>
+</div>
+<script src="core.js"></script>
+<script src="exam.js"></script>
+<script>App.boot();</script>
+</body>
+</html>

@@ -1,0 +1,2455 @@
+{
+ "subjectId": "h12-821-drill-81",
+ "extra": false,
+ "defaultRecite": false,
+ "sortOrder": 10,
+ "subtitle": "H12-821 弱项专项强化 · 6大专题",
+ "subjectInfo": {
+  "id": "h12-821-drill-81",
+  "nameZh": "HCIP-Datacom H12-821 专项强化",
+  "nameEn": "HCIP-Datacom H12-821 Targeted Drill"
+ },
+ "topics": [
+  {
+   "id": "vrrp_bfd",
+   "title": "高可靠性 · VRRP / BFD / 双机热备",
+   "short": "VRRP & BFD",
+   "badge": "全库最低 71.1%",
+   "priority": "P0 必抢",
+   "cheatHtml": "<div class=\"cheat-grid\">\n        <div class=\"cheat-box\">\n          <h4>VRRP 必背铁律（连错8题重灾区）</h4>\n          <ul>\n            <li><b>只有一种报文</b>：Advertisement，封装在 IP 内，<b>协议号 112</b>，<b>组播地址 224.0.0.18</b>（不是广播！），TTL=255，支持认证。</li>\n            <li><b>优先级</b>：默认 <b>100</b>（范围 1-254，<b>越大越优</b>；0 表示 Master 主动退位，255 为 IP 地址拥有者）。</li>\n            <li><b>超时切换</b>：Backup 等待 <b>3 倍</b>通告间隔（<code>Master_Down_Interval = 3 × Adver_Interval + Skew_Time</code>，默认约 3s）后抢占成为 Master。</li>\n            <li><b>虚拟 MAC</b>：固定 <code>00-00-5E-00-01-{VRID}</code>，<b>不可手工修改</b>！</li>\n            <li><b>抢占模式</b>：默认开启，但<b>可关闭为非抢占</b>——所以说“即使已是 Master 也会被高优先级 Backup 抢占”不严谨！</li>\n            <li><b>Master 专属 3 件事</b>：定期发通告报文、以虚拟 MAC 响应虚拟 IP 的 ARP、转发目的 MAC 为虚拟 MAC 的 IP 报文（Backup 全部不做）。</li>\n          </ul>\n        </div>\n        <div class=\"cheat-box\">\n          <h4>BFD & WLAN VRRP 双机热备（HSB）</h4>\n          <ul>\n            <li><b>BFD 目的端口（全部是 UDP，无 TCP！）</b>：单跳控制 <b>UDP 3784</b>，多跳控制 <b>UDP 4784</b>，Echo <b>UDP 3785</b>。</li>\n            <li><b>BFD 单跳静态必配 3 项</b>：全局使能 <code>bfd</code> + <code>discriminator local</code>（本地标识符）+ <code>discriminator remote</code>（远端标识符）。<b>无需</b>配组播 IP。</li>\n            <li><b>WLAN VRRP HSB 心跳陷阱（#232）</b>：HSB 主备服务报文默认<b>重传 5 次、间隔 3 秒</b>（不是 1 秒！）。</li>\n            <li><b>HSB 数据备份 3 方式</b>：<b>批量备份、实时备份、定时同步</b>（没有“云备份”！）。</li>\n            <li><b>HSB 主备通道建立条件</b>：源/目 IP 与端口一致、主备通道参数一致、重传次数/间隔一致（不要求主备 AC 型号完全一致）。</li>\n          </ul>\n        </div>\n      </div>"
+  },
+  {
+   "id": "isis",
+   "title": "IS-IS 路由协议深度辨析",
+   "short": "IS-IS 协议",
+   "badge": "正确率 75.0%",
+   "priority": "P0 必抢",
+   "cheatHtml": "<div class=\"cheat-grid\">\n        <div class=\"cheat-box\">\n          <h4>IS-IS DIS vs OSPF DR（高频连环坑）</h4>\n          <table class=\"mini-tbl\">\n            <tr><th>维度</th><th>IS-IS DIS</th><th>OSPF DR</th></tr>\n            <tr><td>选举规则</td><td>优先级大优 → <b>接口 MAC 大优</b></td><td>优先级大优 → <b>Router-ID 大优</b></td></tr>\n            <tr><td>优先级=0</td><td><b>仍参与选举</b></td><td>不参与选举（变 DRother）</td></tr>\n            <tr><td>抢占性</td><td><b>支持抢占</b></td><td>默认不抢占</td></tr>\n            <tr><td>备份设备</td><td><b>无备份 DIS</b></td><td>有 BDR</td></tr>\n            <tr><td>邻接关系</td><td><b>同层次路由器两两建邻接</b>（非 DIS 之间也建）</td><td>DRother 之间只到 2-way</td></tr>\n            <tr><td>选举时机</td><td>建立邻接<b>之后</b>选 DIS</td><td>建邻接过程中同步选 DR</td></tr>\n          </table>\n        </div>\n        <div class=\"cheat-box\">\n          <h4>IS-IS 邻接 / LSP / 开销 / 过滤</h4>\n          <ul>\n            <li><b>建邻接前提</b>：<b>仅同层次</b>（L1-L1 同 Area ID，L2-L2 任意 Area）才能建邻接，L1 与 L2 不能建！</li>\n            <li><b>LSP ID 三段组成</b>：<code>System ID . 伪节点 ID(00为实节点) - 分片编号</code>（不含 IS Type！）。</li>\n            <li><b>伪节点 LSP</b>：只描述<b>邻接关系</b>，<b>不包含路由信息</b>！</li>\n            <li><b>开销优先级（高→低）</b>：<b>接口开销 &gt; 全局开销 &gt; 自动计算开销</b>。华为默认 Narrow 类型、接口默认 Cost=<b>10</b>，支持按带宽自动算。</li>\n            <li><b>P2P LSDB 同步</b>：收发靠 <b>PSNP 请求 / 确认</b> + <b>LSP 传递</b>（发完 LSP 等对端 PSNP 确认，无确认则重传）。</li>\n            <li><b>filter-policy import</b>：在 OSPF/IS-IS 中<b>只过滤进本地路由表的路由</b>，<b>不能过滤 LSA/LSP</b>！</li>\n          </ul>\n        </div>\n      </div>"
+  },
+  {
+   "id": "bgp",
+   "title": "BGP 路由协议 · 属性 / 选路 / 状态机",
+   "short": "BGP 核心",
+   "badge": "错 15 题(量第1)",
+   "priority": "P0 核心",
+   "cheatHtml": "<div class=\"cheat-grid\">\n        <div class=\"cheat-box\">\n          <h4>BGP 四类路径属性（连错 6 题！）</h4>\n          <table class=\"mini-tbl\">\n            <tr><th>类别</th><th>必背代表属性</th><th>口诀</th></tr>\n            <tr><td><b>公认必遵</b></td><td>Origin、AS_Path、Next_Hop</td><td>Update <b>必带</b>：起(Origin)路(AS_Path)下(Next_Hop)</td></tr>\n            <tr><td><b>公认任意</b></td><td>Local_Preference、Atomic_Aggregate</td><td>本(LP)原(Atomic)任意</td></tr>\n            <tr><td><b>可选过渡</b></td><td>Community、Aggregator</td><td>社(Comm)聚(Agg)可过渡</td></tr>\n            <tr><td><b>可选非过渡</b></td><td>MED、Originator_ID、Cluster_List</td><td>M-O-C 非过渡</td></tr>\n          </table>\n          <p class=\"cheat-tip\"><b>选路前 5 步</b>：①<b>PrefVal</b>(华为私有,大优) → ②<b>Local_Pref</b>(默认100,大优,仅IBGP传) → ③本地始发 → ④<b>AS_Path</b>短优(不计Confed与Set) → ⑤Origin(i&gt;e&gt;?)</p>\n        </div>\n        <div class=\"cheat-box\">\n          <h4>BGP 机制 / Next_Hop / 状态机 / 命令</h4>\n          <ul>\n            <li><b>传输层与发现</b>：基于 <b>TCP 179</b>（非 UDP），<b>不支持自动发现邻居</b>，必须手工指定 peer；只发<b>增量/触发更新</b>。</li>\n            <li><b>定时器</b>：Keepalive 默认 <b>60s</b>，Hold Time 默认 <b>180s</b>（别和 OSPF 10s 混！）。</li>\n            <li><b>状态机 6 态</b>：<code>Idle → Connect → Active → OpenSent → OpenConfirm → Established</code>。OpenSent 检出错误 → 发 <b>Notification</b> 回 <b>Idle</b>！</li>\n            <li><b>Next_Hop 规则</b>：发给 EBGP 改自己；本地始发给 IBGP 改自己；<b>从 EBGP 学到再传给 IBGP（非标签路由）默认不改 Next_Hop</b>（需手工 <code>next-hop-local</code>）。</li>\n            <li><b>命令陷阱</b>：聚合抑制明细拼写 <code>detail-suppressed</code>；<code>apply as-path</code> 仅支持 <b>Delete / Additive / Overwrite</b>（无 Copy）；<code>if-match</code> <b>不能</b>匹配 Local_Pref！</li>\n          </ul>\n        </div>\n      </div>"
+  },
+  {
+   "id": "ospf",
+   "title": "OSPF 路由协议 · 网络类型 / LSA / 报文",
+   "short": "OSPF 协议",
+   "badge": "错 14 题",
+   "priority": "P1 重点",
+   "cheatHtml": "<div class=\"cheat-grid\">\n        <div class=\"cheat-box\">\n          <h4>OSPF 四种网络类型终极对照</h4>\n          <table class=\"mini-tbl\">\n            <tr><th>网络类型</th><th>默认链路层</th><th>Hello 发送</th><th>建邻要求掩码一致</th></tr>\n            <tr><td><b>Broadcast</b></td><td>Ethernet</td><td>组播 224.0.0.5（但 DD/LSR 是<b>单播</b>！）</td><td><b>是</b></td></tr>\n            <tr><td><b>P2P</b></td><td>PPP / HDLC</td><td>组播 224.0.0.5</td><td><b>否</b>（唯一不要求！）</td></tr>\n            <tr><td><b>NBMA</b></td><td>FR / ATM</td><td><b>单播</b>（所有报文均单播）</td><td><b>是</b></td></tr>\n            <tr><td><b>P2MP</b></td><td>无默认（需手工改）</td><td>组播 224.0.0.5</td><td><b>是</b></td></tr>\n          </table>\n        </div>\n        <div class=\"cheat-box\">\n          <h4>OSPF LSA / 报文 / 细节避坑</h4>\n          <ul>\n            <li><b>5 种报文</b>：Hello（发现/建立/<b>保持</b>邻居，无删除）、Database Description(DD)、LSR、LSU、LSAck。</li>\n            <li><b>角色与 LSA</b>：纯 ABR 产生 <b>1/2/3/4 类</b>（Network Summary &amp; ASBR Summary），<b>不产 5/7 类</b>；<b>7 类 LSA 只能由 NSSA 区域的 ASBR 产生</b>（Stub 区域不允许 5 类也不允许 7 类！）。</li>\n            <li><b>Silent-Interface</b>：<b>禁止收发 OSPF 报文</b>（不建邻居），但<b>接口直连网段依然会被通告出去</b>！它不降低 OSPF 路由计算负荷。</li>\n            <li><b>DR/BDR 选举</b>：优先级<b>越大越优</b>（默认 1，0 不参选，两边都 0 只停在 2-way），相同比 Router-ID <b>越大越优</b>，<b>非抢占</b>。</li>\n            <li><b>路由表协议标识</b>：内部路由 <code>OSPF</code>，外部路由 <b><code>O_ASE</code></b>（NSSA 外部为 <code>O_NSSA</code>，不是 FA！）。</li>\n          </ul>\n        </div>\n      </div>"
+  },
+  {
+   "id": "multicast",
+   "title": "IP 组播 · IGMP / RPF / 服务模型",
+   "short": "IP 组播",
+   "badge": "错 8 题 (81.8%)",
+   "priority": "P1 重点",
+   "cheatHtml": "<div class=\"cheat-grid\">\n        <div class=\"cheat-box\">\n          <h4>IGMP 三版本 & Snooping Proxy</h4>\n          <ul>\n            <li><b>三版本共有报文</b>：<b>普遍组查询报文 + 成员报告报文</b>（仅这 2 个！）。</li>\n            <li><b>IGMPv2 新增</b>：查询器选举 + <b>成员离开报文(Leave)</b> + <b>特定组查询报文</b>。</li>\n            <li><b>IGMPv3 新增</b>：指定源/过滤源（支持 SSM）+ 特定源组查询。</li>\n            <li><b>IGMP Snooping Proxy</b>：收到<b>报告/离开报文会处理并代发</b>（绝不直接丢弃！）；收到特定组/特定源组查询直接丢弃，收到普遍组查询向本 VLAN 除接收口外所有口泛洪。</li>\n            <li><b>IGMP 组表项</b>：由主机 IGMP Report 触发创建，用于构建 <b>(*, G)</b> 表项（不是 (S, G) 表项！）。</li>\n          </ul>\n        </div>\n        <div class=\"cheat-box\">\n          <h4>RPF 选路 & 组播地址 & ASM/SSM</h4>\n          <ul>\n            <li><b>RPF 依赖 3 张表</b>：<b>单播路由表 + MBGP 路由表 + 组播静态路由表</b>（并非只依赖单播路由！）。</li>\n            <li><b>RPF 优选 3 原则</b>：①<b>掩码最长匹配</b> → ②<b>路由优先级(Pre)小优</b> → ③同掩码同优先级时：<b>组播静态 &gt; MBGP &gt; 单播路由</b>（<b>不看接口开销</b>！）。</li>\n            <li><b>ASM vs SSM</b>：分类仅针对接收者主机；ASM 一个组地址只给一种应用；SSM 用 <code>(S, G)</code> 唯一标识，<b>同一源的不同应用必须用不同组地址</b>。</li>\n            <li><b>IPv4 组播地址段</b>：<code>224.0.0.0–224.0.0.255</code> 永久组(局域网协议) / <code>224.0.1.0–231.255.255.255 & 233–238</code> 临时组(ASM) / <code>232.0.0.0/8</code> <b>SSM</b> / <code>239.0.0.0/8</code> 本地管理组。</li>\n          </ul>\n        </div>\n      </div>"
+  },
+  {
+   "id": "sec_route_other",
+   "title": "防火墙 · 路由控制 · IPv6 · 二层/WLAN · 运维",
+   "short": "安全/路由/综合",
+   "badge": "22 题精准扫盲",
+   "priority": "P2 提分",
+   "cheatHtml": "<div class=\"cheat-grid\">\n        <div class=\"cheat-box\">\n          <h4>防火墙 & CPU 防攻击（连错 5 题）</h4>\n          <ul>\n            <li><b>默认安全区域优先级（不可改）</b>：<b>Local = 100</b> &gt; <b>Trust = 85</b> &gt; <b>DMZ = 50</b> &gt; <b>Untrust = 5</b>。</li>\n            <li><b>Local 区域</b>：代表防火墙本身（主动发出 / 需自身响应非转发的报文均属 Local）。</li>\n            <li><b>状态检测流程</b>：查会话表 → 命中走后续包直接转发；<b>未命中不是直接丢弃，而是走首包流程查安全策略！</b>超时删除（无“冻结会话”概念）；开启状态检测时 TCP 仅 SYN 能建会话。</li>\n            <li><b>本机 CPU 防攻击</b>：按协议优先级调度 + 动态链路保护；可对不同报文<b>分别限速</b>；对<b>管理网口不起作用</b>。</li>\n          </ul>\n        </div>\n        <div class=\"cheat-box\">\n          <h4>路由控制 / IPv6 / 二层 / WLAN / 运维</h4>\n          <ul>\n            <li><b>路由与 ACL</b>：FIB <code>Tunnel ID = 0</code> 表示<b>不走隧道</b>（普通 IP 转发）；选路按<b>最长掩码匹配</b>；按源流量选特定转发路径用 <b>PBR 策略路由</b>（非 filter-policy）；核心路由表记录的是<b>出接口</b>不是入接口；路由按来源仅分<b>直连 / 静态 / 动态</b>（无“外部路由”）；<code>rule permit icmp</code> 只匹配 ICMP 不含全部 IP。</li>\n            <li><b>IPv6</b>：优势是<b>地址大 + 内置无状态自动配置(SLAAC) + 原生 IPSec</b>（QoS IPv4 也有，不是独有优势；IPv4 无 SLAAC 只有 DHCP）。扩展报头顺序：<b>基本报头 → 逐跳选项 → 目的选项 → 路由 → 分段 → 认证(AH) → ESP → 目的选项 → 上层</b>。</li>\n            <li><b>二层 &amp; WLAN</b>：RSTP 收到次优 BPDU 会<b>立即回应本端更优 BPDU</b>（不直接丢弃）；MSTP 新增仅 <b>Master 端口 + 域边缘端口</b>；WLAN <b>Hash 分配</b>让用户重复上线得同一 VLAN/IP（顺序分配无法保证）。</li>\n            <li><b>运维协议</b>：<b>NETCONF + SNMP</b> 兼顾配置与监控；<b>Telemetry 仅做监控推送</b>，且数据来自<b>转发面 + 控制面 + 管理面</b>。</li>\n          </ul>\n        </div>\n      </div>"
+  }
+ ],
+ "totalCount": 81,
+ "generatedAt": "2026-12-17T07:31:16.606Z",
+ "questions": [
+  {
+   "id": 708,
+   "questionNumber": 352,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>如图所示是VRRP状态的切换事件，请将以下对应的切换事件和序号进行匹配。(Token可重复使用)</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/ff0bbd1c0d7a205660f046e9126f53b1\"></p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/eddcbf03163d7d9ab0b519e28daa0803\"></p><p><br></p>",
+   "contentEn": "<p>The figure shows a VRRP state transition event. Match the corresponding transition events and their sequence numbers below. (Tokens can be reused.)</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/ff0bbd1c0d7a205660f046e9126f53b1\" alt=\"ff0bbd1c0d7a205660f046e9126f53b1\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/eddcbf03163d7d9ab0b519e28daa0803\" alt=\"eddcbf03163d7d9ab0b519e28daa0803\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>1-3,2-1,3-2,3-4,4-6,5-5</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/3a488e651d194063882ca536511d9eea.png\"></p>",
+   "explanationEn": "<p><img src=\"https://cdn.yijiaoke.com/202605/3a488e651d194063882ca536511d9eea.png\" alt=\"7205565c1f012d66e3a2eb1c3051279a_cf549737eadb7c552986551539fdc325.png\" data-href=\"https://cdn.yijiaoke.com/202605/3a488e651d194063882ca536511d9eea.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "topicId": "vrrp_bfd",
+   "topicName": "VRRP & BFD",
+   "firstStatus": "UNANSWERED",
+   "firstPicked": null,
+   "coach": {
+    "tag": "拖图·唯一未答！",
+    "diag": "这是你全库 485 题里【唯一没做】的一题！考 VRRP Initialize / Backup / Master 三态切换事件：收到 interface up、超时、收高优先级报文、interface down。",
+    "tip": "VRRP 三态核心：Up→Backup(255直接Master)；超时→Master；收更优通告→回Backup；Down→Init。"
+   }
+  },
+  {
+   "id": 373,
+   "questionNumber": 17,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "SINGLE",
+   "contentZh": "关于VRRP master设备的描述，错误的是",
+   "contentEn": "The following statement about the VRRP master device is incorrect:",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"定期发送VRRP报文\"},{\"label\":\"B\",\"value\":\"以虚拟MAC地址响应对虚拟IP地址的ARP请求\"},{\"label\":\"C\",\"value\":\"转发目的MAC地址为虚拟MAC地址的IP报文\"},{\"label\":\"D\",\"value\":\"即使该路由器已经是Master，也会被优先级高的Backup路由器抢占\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Send VRRP messages regularly\"},{\"label\":\"B\",\"value\":\"Responding to an ARP request for a virtual IP address with a virtual MAC address\"},{\"label\":\"C\",\"value\":\"An IP packet with the destination MAC address being a virtual MAC address\"},{\"label\":\"D\",\"value\":\"Even if the router is already the Master, it will be replaced by a Backup router with higher priority.\"}]",
+   "answer": "D",
+   "answerEn": null,
+   "explanationZh": "ABC都是官方原话，都是对的，D选项没有指明是抢占模式还是非抢占模式下，描述不严谨<img src=\"https://up.zaixiankaoshi.com/2865604/question/e6d344f5b28c6e760b2d419822b12da5\">",
+   "explanationEn": "Options\nA,\nB, and C all quote the official statements and are correct. Option D fails to specify whether it refers to the preemptive or non-preemptive mode, making its description imprecise.",
+   "topicId": "vrrp_bfd",
+   "topicName": "VRRP & BFD",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B"
+   ],
+   "coach": {
+    "tag": "审题反转+概念",
+    "diag": "首刷错选 B（这是 Master 正常行为），题目问【错误的是】！D 未区分抢占/非抢占模式，表述不严谨故错误。",
+    "tip": "先圈【错误的是】；VRRP 抢占默认开但可关，说“一定会抢占”必错。"
+   },
+   "reverseStem": true
+  },
+  {
+   "id": 588,
+   "questionNumber": 232,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "某大型企业为确保WLAN网络的可靠性，AC采用了VRRP热备份组网.那么以下关于VRRP配置的描述，错误的是哪些项?",
+   "contentEn": "To ensure the reliability of its WLAN network, a large enterprise has implemented VRRP hot backup networking for its AC devices. Which of the following statements regarding VRRP configuration are incorrect?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"主、备AC中同一VRRP备份组的虚拟IP地址必须配置一致\"},{\"label\":\"B\",\"value\":\"缺省情况下，设备在VRRP备份组中的优先级为100，数值越小优先级越高\"},{\"label\":\"C\",\"value\":\"主、备AC中同一VRRP备份组的vrid必须配置一致\"},{\"label\":\"D\",\"value\":\"VRRP协议心跳报文的缺省发送间限为1秒\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"The virtual IP addresses within the same VRRP backup group of the primary and standby ACs must be configured identically.\"},{\"label\":\"B\",\"value\":\"By default, the device's priority in the VRRP backup group is 100; a lower value indicates higher priority.\"},{\"label\":\"C\",\"value\":\"The VRIDs within the same VRRP backup group of the primary and standby ACs must be configured consistently.\"},{\"label\":\"D\",\"value\":\"The default transmission interval for VRRP protocol heartbeat messages is 1 second.\"}]",
+   "answer": "BD",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/0bb1513e0a3237f2f0875798e623c859\"><p>以下官方文档原话，D描述错误。</p><p>https://support.huawei.com/enterprise/zh/doc/EDOC1100064394?section=j0ot </p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/d630f94a281feba9ecc93eaadf2f94e2\"></p>",
+   "explanationEn": "The following is the exact wording from the official document; Description D is incorrect. https://support.huawei.com/enterprise/zh/doc/EDOC1100064394?section=j0ot",
+   "topicId": "vrrp_bfd",
+   "topicName": "VRRP & BFD",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "C",
+    "A"
+   ],
+   "coach": {
+    "tag": "审题反转+HSB参数",
+    "diag": "首刷选了正确的 AC！题目问【错误的】：B 优先级越大越优（不是越小）；D 在 WLAN HSB 场景主备心跳默认间隔 3 秒重传 5 次（不是 1 秒）。",
+    "tip": "先看“错误的是”；VRRP 优先级大优，WLAN HSB 心跳默认 3 秒×5 次。"
+   },
+   "reverseStem": true
+  },
+  {
+   "id": 660,
+   "questionNumber": 304,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "SINGLE",
+   "contentZh": "BFD进行单跳检测时，采用以下哪一项作为目的端口号?",
+   "contentEn": "When performing single-hop detection, which of the following is used as the destination port number?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"UDP 4784\"},{\"label\":\"B\",\"value\":\"TCP 3784\"},{\"label\":\"C\",\"value\":\"UDP 3784\"},{\"label\":\"D\",\"value\":\"TCP 4784\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"UDP 4784\"},{\"label\":\"B\",\"value\":\"TCP 3784\"},{\"label\":\"C\",\"value\":\"UDP 3784\"},{\"label\":\"D\",\"value\":\"TCP 4784\"}]",
+   "answer": "C",
+   "answerEn": null,
+   "explanationZh": "BFD使用UDP 端口号3784、3785、4784，其中目的端口号3785为BFD echo报文使用，目的端口号3784与4784为BFD控制报文使用:3784为单跳检测报文，4784为多跳检测报文。",
+   "explanationEn": "BFD utilizes UDP port numbers 3784,3785, and 4784. Port 3785 serves as the destination for BFD echo messages, while ports 3784 and 4784 are used for BFD control messages: port 3784 handles single-hop detection, and port 4784 handles multi-hop detection.",
+   "topicId": "vrrp_bfd",
+   "topicName": "VRRP & BFD",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B"
+   ],
+   "coach": {
+    "tag": "BFD 协议与端口",
+    "diag": "首刷选了 B（TCP 3784）。BFD 是极速轻量检测，全程基于【UDP】不用 TCP！单跳 UDP 3784，多跳 UDP 4784，Echo UDP 3785。",
+    "tip": "BFD 绝不用 TCP！单跳 UDP 3784，多跳 UDP 4784。"
+   }
+  },
+  {
+   "id": 663,
+   "questionNumber": 307,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "某企业们WLAN网络，为保证业务的可靠性，部署VRRP双机热备。用户配置完成后，发现主备通道无法建立，导致双机热备份功能异常。那么造成上述故障的原因，可能是以下哪些?",
+   "contentEn": "A company deployed a WLAN network and implemented VRRP dual-machine hot standby to ensure service reliability. After completing user configuration, the primary and backup channels failed to establish, causing abnormal operation of the dual-machine hot backup function. What could be the possible causes of this failure? For assistance, please contact the author: Lao Ji Private Question Bank (Taobao Store).",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"主备通道参数配置不匹配\"},{\"label\":\"B\",\"value\":\"本端的源IP地址、源端口号和对端的目的IP地址、目的端口号不一致\"},{\"label\":\"C\",\"value\":\"主备AC型号不一致\"},{\"label\":\"D\",\"value\":\"主备服务报文的重传次数和重传间隔不一致\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"The parameters of the primary and backup channels do not match.\"},{\"label\":\"B\",\"value\":\"The source IP address and port number on this end do not match the destination IP address and port number on the other end.\"},{\"label\":\"C\",\"value\":\"The primary and backup AC models are inconsistent.\"},{\"label\":\"D\",\"value\":\"The number of retransmissions and the retransmission interval for the primary and backup service messages are inconsistent.\"}]",
+   "answer": "ABD",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/1ad3c04fb1c6254fc51293699dc533c9\">",
+   "explanationEn": null,
+   "topicId": "vrrp_bfd",
+   "topicName": "VRRP & BFD",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "coach": {
+    "tag": "多选·全选综合征",
+    "diag": "首刷全选 ABCD，多选了 C（主备 AC 型号不一致）。主备通道建立失败常见原因是通道参数、源目 IP/端口、重传次数/间隔不匹配，不强制同型号。",
+    "tip": "HSB 通道建不起来：查参数 + 源目 IP/端口 + 重传间隔，与型号无关。"
+   }
+  },
+  {
+   "id": 677,
+   "questionNumber": 321,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "某大型企业WLAN网络，为确保组网可靠性，AC采用VRRP双机热备份的组网方式。那么基于VRRP双机热备份进行数据备份时，可采用以下哪些备份方式?",
+   "contentEn": "In the WLAN network of a large enterprise, to ensure network reliability, the AC employs a VRRP-based dual-machine hot backup configuration. For data backup using this VRRP dual-machine hot backup mechanism, which backup methods can be adopted?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"云备份\"},{\"label\":\"B\",\"value\":\"定时同步\"},{\"label\":\"C\",\"value\":\"实时备份\"},{\"label\":\"D\",\"value\":\"批量备份\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Cloud Backup\"},{\"label\":\"B\",\"value\":\"Timed synchronization\"},{\"label\":\"C\",\"value\":\"Real-time backup\"},{\"label\":\"D\",\"value\":\"Batch backup\"}]",
+   "answer": "BCD",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/359c3c350892699862afe1a51c0be23b\">",
+   "explanationEn": null,
+   "topicId": "vrrp_bfd",
+   "topicName": "VRRP & BFD",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "coach": {
+    "tag": "多选·全选综合征",
+    "diag": "首刷全选 ABCD，多选了 A（云备份）。WLAN VRRP 双机热备的数据备份方式只有 3 种：批量备份、实时备份、定时同步。",
+    "tip": "AC 双机热备三备份：批量 + 实时 + 定时同步（无“云备份”）。"
+   }
+  },
+  {
+   "id": 720,
+   "questionNumber": 364,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>在VRRP组网中选举完成后设备角色将分为Master和Backup。请将以下两个角色和其对应的工作机制进行匹配。(Token可重复使用)</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/466299b969fcf666f27102f4b741dacb\"></p><p><br></p>",
+   "contentEn": "After election completion in a VRRP network, device roles are divided into Master and Backup. Match the following two roles with their corresponding working mechanisms. (Tokens can be reused)",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>1-1,1-2,1-3,2-4</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/6b411e10cfc644849e3b4d941867a9de.png\"></p>",
+   "explanationEn": null,
+   "topicId": "vrrp_bfd",
+   "topicName": "VRRP & BFD",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "2-1",
+    "2-2",
+    "2-3",
+    "1-4"
+   ],
+   "coach": {
+    "tag": "拖图·VRRP 主备",
+    "diag": "首刷把 Master 和 Backup 机制彻底配反（4 项全错！）。定时发通告、响应虚拟 IP ARP、转发目的 MAC 为虚拟 MAC 报文全是 Master；Backup 只监听超时！",
+    "tip": "干活的全是 Master（3件事），Backup 只负责静静监听防失联。"
+   }
+  },
+  {
+   "id": 739,
+   "questionNumber": 383,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "某企业管理员想配置BFD单跳检测来实现直连链路的快速检测，以下哪些配置是管理员的必选配置?",
+   "contentEn": "An enterprise administrator wants to configure BFD single-hop detection for rapid detection of direct links. Which of the following configurations are mandatory for the administrator?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"配置BFD会话的远端标识符\"},{\"label\":\"B\",\"value\":\"配置BFD会话的本地标识符\"},{\"label\":\"C\",\"value\":\"配置BFD组播IP地址\"},{\"label\":\"D\",\"value\":\"使能全局BFD功能\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Configure the remote identifier for the BFD session\"},{\"label\":\"B\",\"value\":\"Configure the local identifier for the BFD session\"},{\"label\":\"C\",\"value\":\"Configure BFD multicast IP addresses\"},{\"label\":\"D\",\"value\":\"Enable the global BFD function\"}]",
+   "answer": "ABD",
+   "answerEn": null,
+   "explanationZh": "除了配置BFD组播IP地址，其他都需要配置，标识符要两端<p><img src=\"https://up.zaixiankaoshi.com/2865604/question/76b0daef51c331615670557ef32f3029\"></p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/aa85f9d93f9ae71b79d12b6f034e313b\"></p>",
+   "explanationEn": "Apart from configuring the BFD multicast IP address, all other settings are required; the identifier must be consistent on both ends.",
+   "topicId": "vrrp_bfd",
+   "topicName": "VRRP & BFD",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "D",
+    "B",
+    "C"
+   ],
+   "coach": {
+    "tag": "BFD 单跳必配项",
+    "diag": "首刷漏了 A（远端标识符）多选了 C（组播 IP）。静态单跳 BFD 必配三件套：全局使能 bfd + 本地标识符 + 远端标识符（两端交叉对应），不用配组播 IP。",
+    "tip": "静态 BFD 单跳三步：开全局 + 配 local + 配 remote（无组播IP）。"
+   }
+  },
+  {
+   "id": 812,
+   "questionNumber": 456,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "VRRP只有一种报文，即Advertisement报文。以下关于该报文的描述，正确的是哪些项?",
+   "contentEn": "VRRP uses only one type of packet, namely the Advertisement packet. Which of the following descriptions about this packet are correct?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"该报文包含了VRRP路由器的优先级\"},{\"label\":\"B\",\"value\":\"该报文以广播形式发送\"},{\"label\":\"C\",\"value\":\"该报文支持认证功能\"},{\"label\":\"D\",\"value\":\"该报文封装的VRRP协议号为112\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"This message contains the priority of the VRRP router.\"},{\"label\":\"B\",\"value\":\"This message is sent via broadcast.\"},{\"label\":\"C\",\"value\":\"This message supports authentication functionality.\"},{\"label\":\"D\",\"value\":\"The VRRP protocol number encapsulated in this message is 112.\"}]",
+   "answer": "ACD",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/eac31006fb8936d5113053b20ad1a22f\">",
+   "explanationEn": null,
+   "topicId": "vrrp_bfd",
+   "topicName": "VRRP & BFD",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "C"
+   ],
+   "coach": {
+    "tag": "VRRP 报文细节",
+    "diag": "首刷只选了 C，漏了 A、D。VRRP Advertisement 报文含优先级(A)、支持认证(C)、IP 协议号 112(D)，但发送方式是【组播 224.0.0.18】不是广播(B错)。",
+    "tip": "VRRP 报文：含优先级 + 认证 + 协议号 112 + 组播 224.0.0.18。"
+   }
+  },
+  {
+   "id": 813,
+   "questionNumber": 457,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "FILL_BLANK",
+   "contentZh": "在作VRRP组网中，VRRP备份组通过收发VPPR协议报文进行主备状态的协商，以实现设备的冗余备份功能。当VRRP备份组之间的链路出现故障时，由于此时VRRP报文无法正常协商，Backup设备需要等待（）倍协商周期后才会切换为Master设备。(阿拉伯数字)",
+   "contentEn": "In a VRRP network configuration, the VRRP backup group negotiates its master/backup status by exchanging VRRP protocol packets to achieve device redundancy. When a link failure occurs between VRRP backup groups, VRRP packets cannot be negotiated normally; the backup device must wait for () times the negotiation cycle before transitioning to the Master device. (Arabic numerals)",
+   "optionsZh": "[\"3\"]",
+   "optionsEn": "[\"3\"]",
+   "answer": "3",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/87798234096fb5128b041773199efd05\">",
+   "explanationEn": null,
+   "topicId": "vrrp_bfd",
+   "topicName": "VRRP & BFD",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "2"
+   ],
+   "coach": {
+    "tag": "填空·VRRP 倍数",
+    "diag": "首刷填了 2。Backup 等待【3 倍】协商周期（3×Adver_Interval + Skew_Time）后才会切换为 Master。",
+    "tip": "VRRP 超时切换固定是 3 倍周期（记住数字 3）。"
+   }
+  },
+  {
+   "id": 819,
+   "questionNumber": 463,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "VRRP选举完成后设备分为master状态和Backup状态，以下哪些事件只能由处于master状态的设备进行处理?",
+   "contentEn": "After the VRRP election is completed, devices are divided into a master state and a backup state. Which of the following events can only be handled by devices in the master state?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"响应优先级比自己小的VRRP通告报文\"},{\"label\":\"B\",\"value\":\"定时发送VRRP通告报文\"},{\"label\":\"C\",\"value\":\"响应对虚拟IP地址的ARP请求\"},{\"label\":\"D\",\"value\":\"转发目的MAC地址为虚拟MAC地址的IP报文\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Respond to VRRP advertise messages with lower priority than your own\"},{\"label\":\"B\",\"value\":\"Send VRRP announcement messages at regular intervals\"},{\"label\":\"C\",\"value\":\"Responding to ARP requests for virtual IP addresses\"},{\"label\":\"D\",\"value\":\"An IP packet with the destination MAC address being a virtual MAC address\"}]",
+   "answer": "BCD",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/064799264c3b602202925b7d620f2c52\">",
+   "explanationEn": null,
+   "topicId": "vrrp_bfd",
+   "topicName": "VRRP & BFD",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "D",
+    "A",
+    "B"
+   ],
+   "coach": {
+    "tag": "VRRP Master 职责",
+    "diag": "首刷误选 A 且漏了 C。Backup 收到更低优先级报文也会处理（触发抢占）；【只能】由 Master 做的是 BCD（发通告、回虚拟 ARP、转发虚拟 MAC 报文）。",
+    "tip": "Master 独占三件套：发通告 + 应答虚拟 IP ARP + 转发虚拟 MAC 报文。"
+   }
+  },
+  {
+   "id": 826,
+   "questionNumber": 470,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "某企业新建网络，为了提高可靠性需要部署VRRP。为了防止配置错误导致网络不通，工程师在部署VRRP时需要注意以下哪些事项?",
+   "contentEn": "A company is building a new network and needs to deploy VRRP to enhance reliability. To prevent network failures caused by configuration errors, what precautions should engineers take when deploying VRRP?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"VRRP部署虚拟IP时需要和接口的IP地址在同一网段\"},{\"label\":\"B\",\"value\":\"VRRP备份组内各交换机上配置的VRRP协议版本尽量保持一致，否则可能造成报文不能互通\"},{\"label\":\"C\",\"value\":\"不同备份组之间的虚拟IP地址不能重复\"},{\"label\":\"D\",\"value\":\"可以通过手工配置VRRP的虚拟MAC地址来提高安全系数\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"When deploying a virtual IP with VRRP, the virtual IP must reside in the same network segment as the interface's IP address.\"},{\"label\":\"B\",\"value\":\"The VRRP protocol versions configured on all switches within a VRRP backup group should be kept consistent; otherwise, message interoperability may be compromised.\"},{\"label\":\"C\",\"value\":\"Virtual IP addresses cannot be duplicated between different backup groups.\"},{\"label\":\"D\",\"value\":\"The security level can be enhanced by manually configuring the virtual MAC addresses of VRRP.\"}]",
+   "answer": "ABC",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/24995e242b1cf68ed537d9936960cc90\">",
+   "explanationEn": null,
+   "topicId": "vrrp_bfd",
+   "topicName": "VRRP & BFD",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "coach": {
+    "tag": "多选·全选综合征",
+    "diag": "首刷全选 ABCD，多选了 D。VRRP 虚拟 MAC 由协议按 `00-00-5E-00-01-{VRID}` 自动生成，【不能手工配置】来提高安全系数！",
+    "tip": "VRRP 虚拟 MAC 固定格式自动算，不可手工配置。"
+   }
+  },
+  {
+   "id": 391,
+   "questionNumber": 35,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "SINGLE",
+   "contentZh": "以下关于IS-IS开销的描述，正确的是哪一项?",
+   "contentEn": "Which of the following descriptions regarding IS-IS overhead is correct?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"一条IS-IS路径的Cost等于本路由器到达目标网段沿的所有链路的Cost总和\"},{\"label\":\"B\",\"value\":\"缺省情况下，华为设备接口开销值固定为1\"},{\"label\":\"C\",\"value\":\"缺省情况下，华为路由器采用的开销类型是Wide\"},{\"label\":\"D\",\"value\":\"华为设备不支持根据接口带宽自动计算开销\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"The Cost of an IS-IS path equals the sum of the Costs of all links from this router to the destination network segment.\"},{\"label\":\"B\",\"value\":\"By default, the interface overhead value for Huawei devices is fixed at 1.\"},{\"label\":\"C\",\"value\":\"By default, the overhead type used by the Huawei router is Wide.\"},{\"label\":\"D\",\"value\":\"Huawei devices do not support automatic calculation of overhead based on interface bandwidth.\"}]",
+   "answer": "A",
+   "answerEn": null,
+   "explanationZh": "华为设备支持参考带宽/实际带宽，计算开销;ISIS缺省的开销类型是narrow;缺省情况下，华为接口开销为10。<img src=\"https://up.zaixiankaoshi.com/2865604/question/1c32c987b876b52abebe51d3fa5cac68\">",
+   "explanationEn": "Huawei devices support reference bandwidth/actual bandwidth to calculate overhead; the default overhead type in ISIS is \"narrow\"; by default, the Huawei interface overhead is 10.",
+   "topicId": "isis",
+   "topicName": "IS-IS 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "D"
+   ],
+   "coach": {
+    "tag": "默认参数混淆",
+    "diag": "首刷错选 D。华为 IS-IS 支持按带宽自动计算 Cost；缺省接口 Cost=10（非1），缺省开销类型 Narrow（非Wide），路径 Cost 为沿途之和（A对）。",
+    "tip": "IS-IS 华为默认：Narrow + 接口开销10 + 支持带宽自动算。"
+   }
+  },
+  {
+   "id": 545,
+   "questionNumber": 189,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "JUDGE",
+   "contentZh": "在使用Ethernet链路层协议的IS-IS网络中，缺省情况下，所有路由器都需要互相建立邻接关系。",
+   "contentEn": "In IS-IS networks using Ethernet link-layer protocols, by default, all routers must establish adjacency relationships with each other.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/e95bbb072b85ad92cd72afa19b5c128f\">",
+   "explanationEn": null,
+   "topicId": "isis",
+   "topicName": "IS-IS 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "IS-IS 邻接条件",
+    "diag": "首刷判对。以太网 IS-IS 虽非 DIS 间也能建邻接，但前提是【同一层次】（L1 与 L2 不能直接建邻接，不同 Area 的 L1 也不能），故“所有路由器都互建”错误。",
+    "tip": "IS-IS 建邻第一铁律：只有同一层次的相邻路由器才可能建邻接。"
+   }
+  },
+  {
+   "id": 590,
+   "questionNumber": 234,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>在某点到点类型的IS-IS网络中，R1和R2建立邻接关系后，R2发现LSDB没有同步。因此R2需向R1索取相应的LSP同步LSDB，索取后其同步流程如下图所示，请将以下报文类型与过程中所使用的报文类型相匹配。(Token可重复使用)</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/826ec1eedacd84d79ac0b2d5a4709efd\"></p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/0f53727e4c86cf93a454cfbba2a23cc6\"></p><p><br></p>",
+   "contentEn": "<p>In a point-to-point IS-IS network, after R1 and R2 establish an adjacency relationship, R2 detects that the LSDB is not synchronized. Consequently, R2 requests the corresponding LSP-synchronized LSDB from R1. The synchronization process is illustrated below; match the following message types with those used in the process. (Tokens can be reused.)</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/826ec1eedacd84d79ac0b2d5a4709efd\" alt=\"826ec1eedacd84d79ac0b2d5a4709efd\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/0f53727e4c86cf93a454cfbba2a23cc6\" alt=\"0f53727e4c86cf93a454cfbba2a23cc6\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>2-1,2-3,3-2,3-4</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/ed07e62c3b194e178f8675f7845649e1.png\"></p><p><img src=\"https://cdn.yijiaoke.com/202605/519255bac03d4a81a1c2d163cea205d9.png\"></p>",
+   "explanationEn": "<p><img src=\"https://cdn.yijiaoke.com/202605/ed07e62c3b194e178f8675f7845649e1.png\" alt=\"bcdd5d4ed90db04540316efbbd39fdfb_f6953bfcaaca048bba83d30a9c859a19.png\" data-href=\"https://cdn.yijiaoke.com/202605/ed07e62c3b194e178f8675f7845649e1.png\" width=\"\" height=\"\" style=\"\"/></p><p><img src=\"https://cdn.yijiaoke.com/202605/519255bac03d4a81a1c2d163cea205d9.png\" alt=\"4e25f16b42a7eb49125b08d85257b943_b3c41f15c97a2c6fde0dd51b7ba6bef8.png\" data-href=\"https://cdn.yijiaoke.com/202605/519255bac03d4a81a1c2d163cea205d9.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "topicId": "isis",
+   "topicName": "IS-IS 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "3-1",
+    "2-2",
+    "3-3",
+    "2-4"
+   ],
+   "coach": {
+    "tag": "拖图·IS-IS 同步",
+    "diag": "首刷把 PSNP 和 LSP 顺序完全配反了！R2 发现缺 LSP → R2 发【PSNP】请求 → R1 回【LSP】→ R2 收到后回【PSNP】确认。",
+    "tip": "P2P IS-IS 同步口诀：PSNP 伸手要 → LSP 送货来 → PSNP 签收确认。"
+   }
+  },
+  {
+   "id": 634,
+   "questionNumber": 278,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "如图所示为某园区网铬，全网路由器均配置了IS-IS路由器协议，且运行正常。那么缺省情况下，以下哪些路由器的路由表中拥有全网明细路由？<p><img src=\"https://up.zaixiankaoshi.com/2865604/question/a867734767b90f88f1bbdfa30c3e9c07\"></p>",
+   "contentEn": "<p>As shown in the figure, this is a campus network where all routers are configured with the IS-IS routing protocol and functioning properly. By default, which of the following routers contain detailed routing information for the entire network in their routing tables?</p><p><img src=\"https://cdn.yijiaoke.com/202606/269867394e96419eb388a52ef24289c5.png\" alt=\"fc2a14379d6bb276e97a57f9ba10709a_a867734767b90f88f1bbdfa30c3e9c07.png\" data-href=\"https://cdn.yijiaoke.com/202606/269867394e96419eb388a52ef24289c5.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"R3\"},{\"label\":\"B\",\"value\":\"R1\"},{\"label\":\"C\",\"value\":\"R7\"},{\"label\":\"D\",\"value\":\"R2\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"R3\"},{\"label\":\"B\",\"value\":\"R1\"},{\"label\":\"C\",\"value\":\"R7\"},{\"label\":\"D\",\"value\":\"R2\"}]",
+   "answer": "ACD",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/897bbaff420f8575bdb313e9a227924e\">",
+   "explanationEn": null,
+   "topicId": "isis",
+   "topicName": "IS-IS 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "D"
+   ],
+   "coach": {
+    "tag": "IS-IS L1/L2 路由",
+    "diag": "首刷漏了 C（R7）。IS-IS 中只有 L2 和 L1/2 路由器拥有全网骨干/明细路由，纯 L1 路由器只有本区域明细+指向 L1/2 的默认路由。对照拓扑看清 R7 角色！",
+    "tip": "IS-IS 读图题先标每台设备的 L1 / L2 / L1-2 角色，纯 L1 无跨区明细。"
+   }
+  },
+  {
+   "id": 636,
+   "questionNumber": 280,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "在广播型网络中，IS-IS协议会选举出一个DIS，而OSPF协议会选举出一个DR。那么以下关于DIS和DR区别的描述，正确的是哪些项?",
+   "contentEn": "In broadcast networks, the IS-IS protocol elects a DIS, while the OSPF protocol elects a DR. Which of the following descriptions regarding the differences between DIS and DR are correct?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"DIS和DR选举规则不同，DIS先比较优先级，然后比较IP地址，而DR则是先比较IP地址，再比较优先级\"},{\"label\":\"B\",\"value\":\"DIS和DR形成邻接关系的条件不同，IS-IS中的非DIS路由器之间也会建立邻接关系\"},{\"label\":\"C\",\"value\":\"DIS和DR负责的功能不同，DIS主要用于创建和更新伪节点\"},{\"label\":\"D\",\"value\":\"DIS和DR选举时间不同，DIS在建立完邻接关系之后选举\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"The election rules differ between DIS and DR: DIS first compares priorities and then compares IP addresses, whereas DR compares IP addresses first and then priorities.\"},{\"label\":\"B\",\"value\":\"The conditions for forming adjacency relationships differ between DIS and DR; non-DIS routers within an IS-IS also establish adjacency relationships.\"},{\"label\":\"C\",\"value\":\"DIS and DR perform distinct functions; DIS is primarily used for creating and updating pseudo-nodes.\"},{\"label\":\"D\",\"value\":\"The election schedules for DIS and DR differ; DIS conducts its election after establishing adjacency relationships.\"}]",
+   "answer": "BCD",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/3039486614f3130ea3f5f872d81a1073\">",
+   "explanationEn": null,
+   "topicId": "isis",
+   "topicName": "IS-IS 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "D"
+   ],
+   "coach": {
+    "tag": "IS-IS DIS vs DR",
+    "diag": "首刷误选 A 且漏了 BC。A 把规则说反了（DIS 比优先级→MAC，DR 比优先级→Router-ID）；BCD 全是 DIS 与 DR 的真实区别。",
+    "tip": "DIS 优先级同看 MAC、无 BDR、可抢占、非 DIS 间也建邻接、先建邻接后选 DIS。"
+   }
+  },
+  {
+   "id": 698,
+   "questionNumber": 342,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "JUDGE",
+   "contentZh": "在OSPF或IS-IS网络中，路由器可以通过命令filter-policy import过滤掉其他邻居转发给它的LSA。",
+   "contentEn": "In OSPF or IS-IS networks, routers can filter LSA messages forwarded by other neighbors using the command filter-policy import.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "filter-policy import只能过滤路由条目，无法过滤LSA信息",
+   "explanationEn": "The filter-policy import can only filter routing entries, not LSA information.",
+   "topicId": "isis",
+   "topicName": "IS-IS 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "路由过滤 vs LSA",
+    "diag": "首刷判对。OSPF/IS-IS 是链路状态协议，同区域 LSDB 必须一致，所以 `filter-policy import` 只能过滤进路由表的路由，【无法过滤 LSA】！",
+    "tip": "filter-policy import 只拦“路由表”，拦不住 LSA 进 LSDB。"
+   }
+  },
+  {
+   "id": 724,
+   "questionNumber": 368,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>IS-IS与OSPF一样都是使用Cost作为路由度量值，且数值越小越优。但在IS-IS网络中，支持多种方式确定接口的开销，请将以下IS-IS所支持的开销类型，按照优先级从高到低进行排序。</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/d38b944925f9803a60b819bcb2a63514\"></p><p><br></p>",
+   "contentEn": "<p>Both IS-IS and OSPF use Cost as the routing metric, with lower values indicating better performance. However, IS-IS networks support multiple methods for determining interface overhead; please sort the following supported overhead types in IS-IS from highest to lowest priority.</p><p><img src=\"https://cdn.yijiaoke.com/202605/d7164248219b4629aac1330e979d9211.png\" alt=\"8b0b1e34726ab2ee872e2a12713a058c_d38b944925f9803a60b819bcb2a63514.png\" data-href=\"https://cdn.yijiaoke.com/202605/d7164248219b4629aac1330e979d9211.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>1-3,2-1,3-2</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/2b48173a345a472b9ad090d55c0740c2.png\"></p>",
+   "explanationEn": "<p><img src=\"https://cdn.yijiaoke.com/202605/f459b113d7754ec284adb0886ebfb569.png\" alt=\"3a2b1bf2aadb98f7c40280b050ca0d49_2b48173a345a472b9ad090d55c0740c2.png\" data-href=\"https://cdn.yijiaoke.com/202605/f459b113d7754ec284adb0886ebfb569.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "topicId": "isis",
+   "topicName": "IS-IS 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "2-1",
+    "1-2",
+    "3-3"
+   ],
+   "coach": {
+    "tag": "拖图·IS-IS 开销",
+    "diag": "首刷把接口开销和全局开销优先级排反了。华为 IS-IS 开销优先级从高到低：接口单独配置 > 全局配置 > 自动计算。",
+    "tip": "最精细的生效最快：接口开销 > 全局开销 > 自动计算。"
+   }
+  },
+  {
+   "id": 736,
+   "questionNumber": 380,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "在IS-IS网络中，会选举出类似OSPF中DR的存在，即选举DIS。那么以下关于它们相同点的描述，错误的是哪些项?",
+   "contentEn": "In an IS-IS network, a mechanism analogous to the DR in OSPF—namely DIS—is elected. Which of the following statements regarding their similarities are incorrect?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"DIS和DR的选举规则一样，均是先比较优先级，再比较Router-ID\"},{\"label\":\"B\",\"value\":\"DIS和DR都有备份设备\"},{\"label\":\"C\",\"value\":\"DIS和DR缺省均不可以抢占\"},{\"label\":\"D\",\"value\":\"DIS和DR的优先级设置为0后，均不可参与选举\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"The election rules for both DIS and DR are identical: they first compare priorities, then compare Router IDs.\"},{\"label\":\"B\",\"value\":\"Both DIS and DR have backup devices.\"},{\"label\":\"C\",\"value\":\"Both DIS and DR cannot抢占 by default.\"},{\"label\":\"D\",\"value\":\"After setting the priority of both DIS and DR to 0, neither can participate in the election.\"}]",
+   "answer": "ABCD",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/a754d61ad561857800a3ddeb01cbf22d\">",
+   "explanationEn": null,
+   "topicId": "isis",
+   "topicName": "IS-IS 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B",
+    "C",
+    "A"
+   ],
+   "coach": {
+    "tag": "审题反转+DIS/DR",
+    "diag": "首刷选了 ABC 漏了 D！题目问关于相同点【错误的是】——DIS 优先级为 0 时【仍参与选举】，而 DR 为 0 不参选，所以 D 也是错的，ABCD 全错！",
+    "tip": "DIS 优先级 0 照样参选，和 DR 截然不同；四个选项全错，选 ABCD！"
+   },
+   "reverseStem": true
+  },
+  {
+   "id": 737,
+   "questionNumber": 381,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "在IS-IS网络中，路由器发送LSP报文交换链路状态信息，该报文分为Leve1-1 LSP和Leve1-2 LSP两种，且有着相同的报文格式。其中，LSP报文中的LSP ID由以下哪些部分组成?",
+   "contentEn": "In an IS-IS network, routers transmit LSP packets to exchange link state information. These packets are categorized into two types: Level 1-1 LSP and Level 1-2 LSP, both sharing the same packet format. Which components make up the LSP ID within an LSP packet?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"System ID\"},{\"label\":\"B\",\"value\":\"LSP分片后的编号\"},{\"label\":\"C\",\"value\":\"伪节点ID\"},{\"label\":\"D\",\"value\":\"Is Type\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"System ID\"},{\"label\":\"B\",\"value\":\"Numbering after LSP sharding\"},{\"label\":\"C\",\"value\":\"pseudo-node ID\"},{\"label\":\"D\",\"value\":\"Is Type\"}]",
+   "answer": "ABC",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/c80ebce453ad54907bf30be2322b2cca\">",
+   "explanationEn": null,
+   "topicId": "isis",
+   "topicName": "IS-IS 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "C",
+    "B",
+    "D"
+   ],
+   "coach": {
+    "tag": "IS-IS LSP ID",
+    "diag": "首刷漏了 A（System ID）多选了 D（IS Type）。LSP ID 固定由三部分构成：System ID + 伪节点 ID + LSP 分片编号（共 8 字节）。",
+    "tip": "LSP ID 三件套：System ID(6B) + 伪节点ID(1B) + 分片号(1B)，无 IS Type。"
+   }
+  },
+  {
+   "id": 800,
+   "questionNumber": 444,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "SINGLE",
+   "contentZh": "在IS-IS网络中，所有路由器都会产生LSP，但伪节点生成的LSP中，不包含以下哪一种信息?",
+   "contentEn": "In an IS-IS network, all routers generate LSPs; however, which of the following information is not included in LSPs generated by pseudo-nodes?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"邻接信息\"},{\"label\":\"B\",\"value\":\"支持的网络协议信息\"},{\"label\":\"C\",\"value\":\"路由信息\"},{\"label\":\"D\",\"value\":\"接口信息\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Adjacency information\"},{\"label\":\"B\",\"value\":\"Information about supported network protocols\"},{\"label\":\"C\",\"value\":\"routing information\"},{\"label\":\"D\",\"value\":\"interface message\"}]",
+   "answer": "C",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/acc171f1611fc27e9246d412fadb3a8a\">",
+   "explanationEn": null,
+   "topicId": "isis",
+   "topicName": "IS-IS 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "IS-IS 伪节点 LSP",
+    "diag": "首刷选了 A（邻接信息——这恰恰是伪节点 LSP 的核心内容！）。伪节点代表广播网本身，其 LSP 只描述与实节点的邻接关系，【不包含路由信息】(C)。",
+    "tip": "伪节点 LSP = 只记邻居拓扑（谁连在这个广播网），绝不带路由信息。"
+   },
+   "reverseStem": true
+  },
+  {
+   "id": 405,
+   "questionNumber": 49,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "SINGLE",
+   "contentZh": "在建立BGP对等体的过程中，Opensent状态表明BGP等待的Open报文，并对收到的Open报文中的AS号、版本号和认证码等进行检查。如果发现收到的Open报文有错误，则设备会采取以下哪一项动作?",
+   "contentEn": "During the establishment of a BGP peer, the Opensent status indicates the Open messages awaiting processing by BGP and verifies the AS number, version number, and authentication code in received Open messages. If an error is detected in a received Open message, which action will the device take?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"BGP转至Active状态\"},{\"label\":\"B\",\"value\":\"BGP发送Notification报文给对等体，并转至Idle状态\"},{\"label\":\"C\",\"value\":\"BGP发送Keepalive报文，并转至OpenConfirm状态\"},{\"label\":\"D\",\"value\":\"BGP启动连接重传定时器，等待TCP完成连接\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"BGP transitions to the Active state\"},{\"label\":\"B\",\"value\":\"BGP sends a notification packet to the peer and transitions to the Idle state.\"},{\"label\":\"C\",\"value\":\"BGP sends a Keepalive message and transitions to the OpenConfirm state.\"},{\"label\":\"D\",\"value\":\"BGP initiates a connection retransmission timer and waits for TCP to complete the connection\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/beb94c7a61ccce4775b28275650a6400\">",
+   "explanationEn": null,
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "C"
+   ],
+   "coach": {
+    "tag": "状态机混淆",
+    "diag": "首刷错选 C（那是 Open 正确时的动作！）。OpenSent 收到【有错误】的 Open 报文，必须发 Notification 报错并退回 Idle。",
+    "tip": "Open 正常 → Keepalive 进 OpenConfirm；Open 出错 → Notification 回 Idle。"
+   }
+  },
+  {
+   "id": 485,
+   "questionNumber": 129,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "FILL_BLANK",
+   "contentZh": "工程师在配置BGP聚合路由时，可以通过设置关键字（）来抑制聚合路由所包含的所有具体路由，只发布聚合路由。这样生成的聚合路由只携带Atomci-aggregate属性并且不能携带原具体路由的团体属性。（英文全称，全小写）",
+   "contentEn": "When configuring BGP aggregation routing, engineers can use a keyword () to suppress all individual routes included in the aggregation route and publish only the aggregated route. The resulting aggregation route carries only the Atomci-aggregate attribute and lacks the group attributes of the original individual routes. (Full English name, written entirely in lowercase.)",
+   "optionsZh": "[\"detail-suppressed\"]",
+   "optionsEn": "[]",
+   "answer": "detail-suppressed",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/ad323f417a945bbeefa6b82a7df38c0c\">",
+   "explanationEn": null,
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "detail-support"
+   ],
+   "coach": {
+    "tag": "填空·拼写失误",
+    "diag": "首刷拼成了 detail-support，概念记对了但单词拼错！正确关键字是 detail-suppressed（抑制明细）。",
+    "tip": "默写 3 遍：detail-suppressed（suppress = 抑制，不是 support）。"
+   }
+  },
+  {
+   "id": 509,
+   "questionNumber": 153,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "SINGLE",
+   "contentZh": "BGP在选择路由时严格按照先后顺序比较路由的属性，如果通过前面的属性就可以选出最优路由。BGP将不再比较后面的属性。因此当出现以下属性时。BGP选路会先比较哪一属性?",
+   "contentEn": "When selecting routes, BGP strictly compares route attributes in the specified order; if the optimal route can be determined based on earlier attributes, subsequent attributes are not compared. Therefore, when encountering the following attributes, which attribute does BGP compare first?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"Local_Pref\"},{\"label\":\"B\",\"value\":\"AS_Path\"},{\"label\":\"C\",\"value\":\"Origin\"},{\"label\":\"D\",\"value\":\"PrefVal\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Local_Pref\"},{\"label\":\"B\",\"value\":\"AS_Path\"},{\"label\":\"C\",\"value\":\"Origin\"},{\"label\":\"D\",\"value\":\"PrefVal\"}]",
+   "answer": "D",
+   "answerEn": null,
+   "explanationZh": "如下为官方文档截图，第一个比较的是PrefVal。<p>详细的BGP选路规则参考官方链接：https://support.huawei.com/enterprise/zh/doc/EDOC1100411452/312bd6a3 </p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/b6ea85091b91fed12408deeb33a2d0d8\"></p>",
+   "explanationEn": "The following is a screenshot from the official documentation; the first comparison involves PrefVal. For detailed BGP routing rules, refer to the official link: https://support.huawei.com/enterprise/zh/doc/EDOC1100411452/312bd6a3",
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B"
+   ],
+   "coach": {
+    "tag": "BGP 选路顺序",
+    "diag": "首刷选了 B（AS_Path 第4步）。华为 BGP 选路最先比较的是华为私有属性【PrefVal】（第1步），其次才是 Local_Pref（第2步）。",
+    "tip": "华为 BGP 选路老大永远是 PrefVal（首选值），老二才是 Local_Pref。"
+   }
+  },
+  {
+   "id": 541,
+   "questionNumber": 185,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "JUDGE",
+   "contentZh": "使用Route-Policy工具可以使用if-match子项匹配BGP路由的Local Preference属性。",
+   "contentEn": "The Route-Policy tool allows matching the Local Preference attribute of BGP routes using the if-match sub-item.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "通过查看配置命令if-match ？，if-match没有匹配本地优先级属性的选项",
+   "explanationEn": "By examining the configuration command if-match, it shows that if-match does not have an option for matching local priority attributes.",
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "BGP 策略命令",
+    "diag": "首刷判对。Route-Policy 的 apply 可以修改 Local_Preference，但 if-match 子句【不支持】匹配 Local_Preference！",
+    "tip": "Local_Preference 只能 apply 改，不能 if-match 匹配。"
+   }
+  },
+  {
+   "id": 544,
+   "questionNumber": 188,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "以下哪些项属于BGP可选过渡属性?",
+   "contentEn": "Which of the following items are optional BGP transitional attributes?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"Aggregator\"},{\"label\":\"B\",\"value\":\"Community\"},{\"label\":\"C\",\"value\":\"Local_Preference\"},{\"label\":\"D\",\"value\":\"Multi_Exit_Dise\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Aggregator\"},{\"label\":\"B\",\"value\":\"Community\"},{\"label\":\"C\",\"value\":\"Local_Preference\"},{\"label\":\"D\",\"value\":\"Multi_Exit_Dise\"}]",
+   "answer": "AB",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/f8688a2ad6b2e5ed406921b112a98a71\">",
+   "explanationEn": null,
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B",
+    "D"
+   ],
+   "coach": {
+    "tag": "BGP 属性四分类",
+    "diag": "首刷选了 D（MED）。MED 属于【可选非过渡】，只传给相邻 AS；【可选过渡】是 Aggregator 和 Community（A、B）。",
+    "tip": "可选过渡口诀：社(Community)聚(Aggregator)；M-O-C 才是非过渡。"
+   }
+  },
+  {
+   "id": 620,
+   "questionNumber": 264,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "BGP协议是一种实现自治系统AS之间的路由可达，并选择优选路由的距离矢量路由协议。那么以下关于该协议的描述，正确的是哪些项?",
+   "contentEn": "The BGP protocol is a distance-vector routing protocol designed to ensure routing可达性和 select optimal routes between Autonomous Systems (AS). Which of the following descriptions about this protocol are correct?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"BGP使用TCP作为其传输层协议\"},{\"label\":\"B\",\"value\":\"BGP不支持认证，无法保障网络的安全性\"},{\"label\":\"C\",\"value\":\"BGP提供了丰富的路由策略\"},{\"label\":\"D\",\"value\":\"BGP支持自动发现邻居\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"BGP uses TCP as its transport layer protocol.\"},{\"label\":\"B\",\"value\":\"BGP does not support authentication and cannot ensure network security.\"},{\"label\":\"C\",\"value\":\"BGP offers a rich set of routing strategies.\"},{\"label\":\"D\",\"value\":\"BGP supports automatic neighbor discovery\"}]",
+   "answer": "AC",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/71472ca69bf30b490c97c2b59f229fce\">",
+   "explanationEn": null,
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "D",
+    "C",
+    "A"
+   ],
+   "coach": {
+    "tag": "多选·多钩干扰",
+    "diag": "首刷多钩了 D（自动发现邻居）。BGP 是跨 AS 协议，【不支持自动发现邻居】，必须手工用 peer 命令指定对等体！",
+    "tip": "BGP 铁律：TCP 传输 + 策略丰富 + 必须手工指邻居（绝不自动发现）。"
+   }
+  },
+  {
+   "id": 643,
+   "questionNumber": 287,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "BGP中AS_Path属性可以作为BGP选路的条件，因此在某些情况下需要使用Route-Policy修改该属性来影响选路。那么在使用Route-Policy中apply as-path语句修改该属性时可携带以下哪些参数?",
+   "contentEn": "In BGP, the AS_Path attribute can serve as a condition for route selection; therefore, in certain scenarios, the Route-Policy command must be used to modify this attribute to influence routing decisions. When applying the apply as-path statement in Route-Policy to modify this attribute, what parameters can be specified?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"Delete\"},{\"label\":\"B\",\"value\":\"Additive\"},{\"label\":\"C\",\"value\":\"Overwrite\"},{\"label\":\"D\",\"value\":\"Copy\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Delete\"},{\"label\":\"B\",\"value\":\"Additive\"},{\"label\":\"C\",\"value\":\"Overwrite\"},{\"label\":\"D\",\"value\":\"Copy\"}]",
+   "answer": "ABC",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/d81e0e91ef8c651eb29f7a5574a558a3\">",
+   "explanationEn": null,
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "coach": {
+    "tag": "多选·全选综合征",
+    "diag": "首刷全选 ABCD，多选了不存在的 D（Copy）。`apply as-path` 只有 3 个参数：Delete、Additive、Overwrite。",
+    "tip": "apply as-path 三动词：删(Delete) / 增(Additive) / 覆(Overwrite)，无 Copy。"
+   }
+  },
+  {
+   "id": 652,
+   "questionNumber": 296,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "SINGLE",
+   "contentZh": "在缺省情况下，以下关于BGP通告路由时下一跳地址的描述，错误的是哪一项?",
+   "contentEn": "By default, which of the following descriptions regarding the next-hop address in BGP announcement routing is incorrect?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"BGP将本地始发路由发布给IBGP对等体时，将下一跳属性设为自身与对等体相连的接口地址\"},{\"label\":\"B\",\"value\":\"BGP向EBGP对等体通告路由时，将下一跳属性设为自身与对等体相连的接口地址\"},{\"label\":\"C\",\"value\":\"BGP从EBGP向IBGP对等体通告非标签路由时，将下一跳属性改为自身与对等体相连的接口地址\"},{\"label\":\"D\",\"value\":\"BGP从IBGP向IBGP对等体通告路由时，不改变下一跳属性\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"When BGP publishes a local origin route to an IBGP peer, it sets the next-hop attribute to the interface address connecting itself to the peer.\"},{\"label\":\"B\",\"value\":\"When BGP advertise routes to an EBGP peer, it sets the next-hop attribute to the interface address connecting itself to the peer.\"},{\"label\":\"C\",\"value\":\"When BGP advertise non-tagged routes from an EBGP peer to an IBGP peer, it modifies the next-hop attribute to the interface address connected between itself and the peer.\"},{\"label\":\"D\",\"value\":\"When BGP advertise routes to IBGP peers, it does not modify the next-hop attributes.\"}]",
+   "answer": "C",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/495e32e6b6dbb130bca626e927ee9de8\">",
+   "explanationEn": null,
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B"
+   ],
+   "coach": {
+    "tag": "BGP Next_Hop 规则",
+    "diag": "首刷错选 B（发给 EBGP 改自身是正确的！）。题目问【错误的】：从 EBGP 学到非标签路由再传给 IBGP 时，缺省【不改变】Next_Hop（C 说“改为自身”错）。",
+    "tip": "EBGP → IBGP 默认不改 Next_Hop（除非配 next-hop-local）。"
+   },
+   "reverseStem": true
+  },
+  {
+   "id": 653,
+   "questionNumber": 297,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "SINGLE",
+   "contentZh": "当BGP邻居建立完成后，缺省情况下，设备每隔多少秒发送一次Keepalive报文来保持BGP连接",
+   "contentEn": "After BGP neighbor relationships are established, the device sends Keepalive messages every specified number of seconds by default to maintain the BGP connection.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"30\"},{\"label\":\"B\",\"value\":\"60\"},{\"label\":\"C\",\"value\":\"180\"},{\"label\":\"D\",\"value\":\"10\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"30\"},{\"label\":\"B\",\"value\":\"60\"},{\"label\":\"C\",\"value\":\"180\"},{\"label\":\"D\",\"value\":\"10\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "keepalive:用于维持bgp的邻居关系,每隔一段时间都会发送这个报文,时间间隔为60s发送一次,180秒没有收到回到则认为邻居实效,邻居断开",
+   "explanationEn": "Keep-alive: Used to maintain BGP neighbor relationships. This message is sent periodically at 60-second intervals. If no response is received within 180 seconds, the neighbor is considered invalid and the relationship is terminated.",
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "D"
+   ],
+   "coach": {
+    "tag": "BGP 定时器混淆",
+    "diag": "首刷选了 D（10s，那是 OSPF/IS-IS Hello 间隔）。BGP Keepalive 默认【60 秒】发一次，Hold Time 为【180 秒】。",
+    "tip": "BGP 心跳 60s / 老化 180s（1分钟发一次，3分钟断连）。"
+   }
+  },
+  {
+   "id": 665,
+   "questionNumber": 309,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>如图所示为BGP状态机切换机制，请将以下BGP的状态和对应的序号进行匹配。</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/e747f74538aa4570b5695ec5b7b43c9c\"></p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/60a4b4e5a93a35c15e2fd220a474d1f6\"></p><p><br></p>",
+   "contentEn": "<p>As shown in the figure, this illustrates the BGP state machine transition mechanism. Match the following BGP states with their corresponding sequence numbers.</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/e747f74538aa4570b5695ec5b7b43c9c\" alt=\"e747f74538aa4570b5695ec5b7b43c9c\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/60a4b4e5a93a35c15e2fd220a474d1f6\" alt=\"60a4b4e5a93a35c15e2fd220a474d1f6\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>1-4,2-1,3-3,4-2,5-5,6-6</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/409445bcdacf43ecac24a5b3102d4e24.png\"></p>",
+   "explanationEn": "<p><img src=\"https://cdn.yijiaoke.com/202605/409445bcdacf43ecac24a5b3102d4e24.png\" alt=\"6e5a6a1c9918f5d1e1edb5c2bb8ece04_91e2eb7bd1f54b5f4078ff252c1ae78e.png\" data-href=\"https://cdn.yijiaoke.com/202605/409445bcdacf43ecac24a5b3102d4e24.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "2-1",
+    "4-2",
+    "5-3",
+    "3-4",
+    "1-5",
+    "6-6"
+   ],
+   "coach": {
+    "tag": "拖图·BGP 状态机",
+    "diag": "首刷把中间 4 个状态（Connect/Active/OpenSent/OpenConfirm）搅乱了。记住线性主线：Idle → Connect → Active(TCP败) → OpenSent → OpenConfirm → Established。",
+    "tip": "BGP 六态链：闲(Idle)→连(Connect)→活(Active)→发Open(OpenSent)→等Keep(OpenConfirm)→成(Estab)。"
+   }
+  },
+  {
+   "id": 692,
+   "questionNumber": 336,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "AS_Path属性是BGP中重要的属性，可以作为路由优选的衡量标准之一。以下关于该属性的描述，正确的是哪些项?",
+   "contentEn": "The AS_Path attribute is a crucial property in BGP and serves as one of the criteria for routing preference selection. Which of the following descriptions about this attribute are correct?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"该属性属于公认任意属性，所有BGP路由器都必须能够识别的属性\"},{\"label\":\"B\",\"value\":\"BGP计算AS_Path长度时不考虑AS_Confed_Sequence和AS_Confed_Set\"},{\"label\":\"C\",\"value\":\"该属性可用于BGP路由防环\"},{\"label\":\"D\",\"value\":\"路由被通告给IBGP对等体时，AS_Path不会发生改变\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"This attribute is a universally recognized optional attribute that all BGP routers must be able to identify.\"},{\"label\":\"B\",\"value\":\"When calculating the AS_Path length, BGP does not consider AS_Confed_Sequence and AS_Confed_Set.\"},{\"label\":\"C\",\"value\":\"This attribute can be used for BGP routing loop prevention.\"},{\"label\":\"D\",\"value\":\"When the route is advertise to an IBGP peer, the AS_Path remains unchanged.\"}]",
+   "answer": "BCD",
+   "answerEn": null,
+   "explanationZh": "AS_PATH的长度是由AS_SEQUENCE这种segment的AS号数量来决定的,而AS_CONFED_SEQUENCE、AS_CONFED_SET和AS_SET的长度都不计入AS长度计算。<p><img src=\"https://up.zaixiankaoshi.com/2865604/question/6cf9f1dc33a74de663be7b38c3832a93\"></p>",
+   "explanationEn": "The length of AS_PATH is determined by the number of AS numbers in the AS_SEQUENCE segment, while the lengths of AS_CONFED_SEQUENCE, AS_CONFED_SET, and AS_SET are not included in the calculation of AS length.",
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "coach": {
+    "tag": "多选·全选综合征",
+    "diag": "首刷全选 ABCD，多选了 A（公认任意）。AS_Path 是【公认必遵】属性，不是公认任意！B/C/D 均正确。",
+    "tip": "AS_Path 是公认必遵！且计算长度时不计 AS_Confed_Sequence/Set 和 AS_Set。"
+   }
+  },
+  {
+   "id": 711,
+   "questionNumber": 355,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>路由属性是对路由的特定描述，所有的BGP路由属性都可以分为4类。请将以下BGP常见属性和对应的类型进行匹配。(Token可重复使用)</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/f48c6e47acda76b022597a1089c36f96\"></p><p><br></p>",
+   "contentEn": "<p>Routing attributes are specific descriptions of routes. All BGP routing attributes can be classified into four categories. Match the following common BGP attributes with their corresponding types. (Tokens can be reused)</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/f48c6e47acda76b022597a1089c36f96\" alt=\"f48c6e47acda76b022597a1089c36f96\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>1-1,1-3,2-4,3-2,4-5,4-6</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/277b3e654b8b45149d87162be885ed95.png\"></p><p><img src=\"https://cdn.yijiaoke.com/202605/31473f845bc3435a8d237f457835f35e.png\"></p>",
+   "explanationEn": "<p><img src=\"https://cdn.yijiaoke.com/202605/277b3e654b8b45149d87162be885ed95.png\" alt=\"62b224e836b9f46ccd058ffa66b699cb_1ab4053262605243678035b3cc301a10.png\" data-href=\"https://cdn.yijiaoke.com/202605/277b3e654b8b45149d87162be885ed95.png\" width=\"\" height=\"\" style=\"\"/></p><p><img src=\"https://cdn.yijiaoke.com/202605/31473f845bc3435a8d237f457835f35e.png\" alt=\"10e7d3d8fcf2ddde4eb69801b7cf59c6_a10b0173cf7f07bc4351d4eb0c7d1563.png\" data-href=\"https://cdn.yijiaoke.com/202605/31473f845bc3435a8d237f457835f35e.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "1-1",
+    "2-2",
+    "1-3",
+    "2-4",
+    "3-5",
+    "3-6"
+   ],
+   "coach": {
+    "tag": "拖图·BGP四类属性",
+    "diag": "首刷把公认任意/可选过渡/可选非过渡配混了（连带 #188/#336/#412 一并攻克！）。严格按四类口诀对号入座。",
+    "tip": "必遵(Origin/AS_Path/Next_Hop) | 任意(LP/Atomic) | 可选过渡(Comm/Agg) | 非过渡(MED/OrigID/Cluster)。"
+   }
+  },
+  {
+   "id": 767,
+   "questionNumber": 411,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "如图所示，R1通告BGP路由给EBGP对等体，以下关于该过程的描述，正确的是哪些项?<p><img src=\"https://up.zaixiankaoshi.com/2865604/question/3db29e39613e56a70b85b8cad96f3802\"></p>",
+   "contentEn": "<p>As shown in the figure, R1 advertises BGP routes to EBGP peers. Which of the following descriptions regarding this process are correct?</p><p><img src=\"https://cdn.yijiaoke.com/202606/42039c6330564b85b89d47b9edef11af.png\" alt=\"f970bed84a24cec612eb729ddadbf691_3db29e39613e56a70b85b8cad96f3802.png\" data-href=\"https://cdn.yijiaoke.com/202606/42039c6330564b85b89d47b9edef11af.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"R2收到该路由传递给R3时，会保持路由的Next_Hop属性值不变\"},{\"label\":\"B\",\"value\":\"该路由中包含了这条路由的Origin属性\"},{\"label\":\"C\",\"value\":\"R1只发送增量更新路由\"},{\"label\":\"D\",\"value\":\"该路由中的Next_Hop属性为自己的UDP连接源地址\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"<p>When R2 receives the route passed to R3, it maintains the Next_Hop attribute value unchanged.</p>\"},{\"label\":\"B\",\"value\":\"This route contains the Origin attribute of this route.\"},{\"label\":\"C\",\"value\":\"R1 only sends incremental route updates\"},{\"label\":\"D\",\"value\":\"The Next_Hop attribute in this route contains the source address of its own UDP connection.\"}]",
+   "answer": "ABC",
+   "answerEn": null,
+   "explanationZh": "Next_Hop和Origin都是公认必遵属性，该路由会包含该属性；<p>R2会保持路由的Next_Hop属性值不变</p><p>BGP路由器只发送增量的BGP路由更新，或进行触发式更新</p><p>BGP是使用TCP建立连接，不是UDP</p>",
+   "explanationEn": "Both Next_Hop and Origin are universally recognized mandatory attributes, and this route will include them; R2 maintains the Next_Hop attribute value unchanged. BGP routers only send incremental BGP route updates or perform trigger-based updates. BGP establishes connections using TCP, not UDP.",
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B",
+    "D",
+    "A"
+   ],
+   "coach": {
+    "tag": "BGP 传输层陷阱",
+    "diag": "首刷误选 D（写着“UDP 连接源地址”！）并漏了 C。BGP 用的是【TCP】不是 UDP！一眼排掉 D，增量更新(C)与公认必遵 Origin(B)、IBGP 不改 Next_Hop(A) 均正确。",
+    "tip": "看清字母：BGP 走 TCP 179，看到 UDP 直接叉掉！"
+   }
+  },
+  {
+   "id": 768,
+   "questionNumber": 412,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "BGP在发送路由更新报文时，一定会携带以下哪些属性?",
+   "contentEn": "Which of the following attributes must BGP include when sending a routing update message?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"AS_Path\"},{\"label\":\"B\",\"value\":\"MED\"},{\"label\":\"C\",\"value\":\"Local_Preference\"},{\"label\":\"D\",\"value\":\"Next_Hop\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"AS_Path\"},{\"label\":\"B\",\"value\":\"MED\"},{\"label\":\"C\",\"value\":\"Local_Preference\"},{\"label\":\"D\",\"value\":\"Next_Hop\"}]",
+   "answer": "AD",
+   "answerEn": null,
+   "explanationZh": "一定携带公认必遵属性",
+   "explanationEn": "Must include universally recognized mandatory attributes",
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "D",
+    "C",
+    "A"
+   ],
+   "coach": {
+    "tag": "BGP 必带属性",
+    "diag": "首刷多选了 C（Local_Preference）。Update 一定携带的是【公认必遵】属性（AS_Path、Next_Hop、Origin）；Local_Pref 是公认任意且不发给 EBGP。",
+    "tip": "一定携带 = 公认必遵三兄弟：Origin / AS_Path / Next_Hop。"
+   }
+  },
+  {
+   "id": 803,
+   "questionNumber": 447,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "以下关于BGP中Local Preference属性的描述，正确的是哪些项?",
+   "contentEn": "Which of the following descriptions regarding the Local Preference attribute in BGP are correct?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"Local Preference属性可以传递给所有BGP邻居\"},{\"label\":\"B\",\"value\":\"该属性在传递时除非受路由策略影响，否则Local Preference值不变\"},{\"label\":\"C\",\"value\":\"Local Preference属性值越大则BGP路由越优\"},{\"label\":\"D\",\"value\":\"缺省的Local Preference值为0\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"The Local Preference attribute can be passed to all BGP neighbors.\"},{\"label\":\"B\",\"value\":\"The Local Preference value remains unchanged during transmission unless affected by the routing policy.\"},{\"label\":\"C\",\"value\":\"The larger the value of the Local Preference attribute, the better the BGP routing.\"},{\"label\":\"D\",\"value\":\"The default Local preference value is 0\"}]",
+   "answer": "BC",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/2327d84a41b16244c3789d6fdc90ff75\">",
+   "explanationEn": null,
+   "topicId": "bgp",
+   "topicName": "BGP 核心",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "coach": {
+    "tag": "多选·全选综合征",
+    "diag": "首刷全选 ABCD！A 错在 Local_Pref 只在【IBGP】间传递不传给 EBGP；D 错在缺省值是【100】不是 0！",
+    "tip": "Local_Pref 三句话：仅 IBGP 传、默认 100、越大越优。"
+   }
+  },
+  {
+   "id": 432,
+   "questionNumber": 76,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "在MA网络中，OSPF会通过选举DR/BDR减少邻接关系。那么以下关于DR/BDR选举的描述，正确的是哪些项?",
+   "contentEn": "In an MA network, OSPF reduces adjacency relationships through DR/BDR elections. Which of the following descriptions regarding DR/BDR elections are correct?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"若接口的DR优先级相同，则比较RouterD，数值越小越优\"},{\"label\":\"B\",\"value\":\"DR/BDR的选举是基于接口的，接口的DR优先级数值越大越优\"},{\"label\":\"C\",\"value\":\"若直连的两台路由器的接口DR优先级均设置为0，则会导致这两台路由器无法建立邻接关系\"},{\"label\":\"D\",\"value\":\"DR/BDR的选举是抢占式的，抢占时间为15秒\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"If the DR priorities of interfaces are identical, compare Router D; the lower the value, the better.\"},{\"label\":\"B\",\"value\":\"The DR/BDR election is interface-based; the higher the interface's DR priority value, the better the selection.\"},{\"label\":\"C\",\"value\":\"If the DR priority of both interfaces on two directly connected routers is set to 0, these routers will be unable to establish a neighbor relationship.\"},{\"label\":\"D\",\"value\":\"The DR/BDR election is preemptive, with a preemptive time limit of 15 seconds.\"}]",
+   "answer": "BC",
+   "answerEn": null,
+   "explanationZh": "将两边router的dr优先级都设为0，这时，两个路由器都不参与选举，也就是DRother，在DRother之间只建立邻居关系（2-way），不建立邻接关系。<p><img src=\"https://up.zaixiankaoshi.com/2865604/question/a18ea90dc27aa5e6e80f3c67048d60a3\"></p>",
+   "explanationEn": "Set the DR priority of both routers to 0. In this case, neither router participates in the election process—referred to as DRother—and only neighbor relationships (two-way) are established between them, without forming adjacency relationships.",
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "C",
+    "A"
+   ],
+   "coach": {
+    "tag": "方向记反",
+    "diag": "首刷选了 A（说 Router-ID 越小越优）。OSPF DR/BDR 选举优先级和 Router-ID 都是【越大越优】，且非抢占。",
+    "tip": "OSPF DR/BDR 双大原则：优先级大优 → Router-ID 大优；双方均为0只到2-way。"
+   }
+  },
+  {
+   "id": 443,
+   "questionNumber": 87,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>如图所示为某广播型网络，已知R1、R2、R3、R4和R5开启了OSPF路由协议，且Area2被配置为NSSA区域。现工程师在R5上引入了去往通用服务器的路由，那么请将以下LSA类型和各路由器所存在的LSA类型相匹配。</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/0b69f93682e822184dc399b7add4a26f\"></p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/7114554b8fe188d46af1b63bf0fc4fbf\"></p><p><br></p>",
+   "contentEn": "<p>As shown in the figure, this is a broadcast network where R1, R2, R3, R4, and R5 have implemented the OSPF routing protocol, and Area 2 is configured as an NSSA area. The engineer has now established a route on R5 to a general server; please match the following LSA types with those present on each router.</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/0b69f93682e822184dc399b7add4a26f\" alt=\"0b69f93682e822184dc399b7add4a26f\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/7114554b8fe188d46af1b63bf0fc4fbf\" alt=\"7114554b8fe188d46af1b63bf0fc4fbf\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>2-1,3-2,4-3</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/aaed75f867794037be06c130c200115a.png\"></p><p><img src=\"https://cdn.yijiaoke.com/202605/54eb6c299cfb4548830ab6c505f4b87f.png\"></p>",
+   "explanationEn": "<p><img src=\"https://cdn.yijiaoke.com/202605/aaed75f867794037be06c130c200115a.png\" alt=\"d747e0541f07e8290620b636f371c561_184bf8a1c885ede20bb6f4a616d8ba9a.png\" data-href=\"https://cdn.yijiaoke.com/202605/aaed75f867794037be06c130c200115a.png\" width=\"\" height=\"\" style=\"\"/></p><p><img src=\"https://cdn.yijiaoke.com/202605/54eb6c299cfb4548830ab6c505f4b87f.png\" alt=\"c929ee9b56e49f6b57b693003eff5878_8d9c488499cf11adb55f8f218b32a14e.png\" data-href=\"https://cdn.yijiaoke.com/202605/54eb6c299cfb4548830ab6c505f4b87f.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "3-1",
+    "2-2",
+    "4-3"
+   ],
+   "coach": {
+    "tag": "拖图·NSSA LSA",
+    "diag": "首刷把前两组配反了（3-1, 2-2）。注意 Area 2 为 NSSA：内部产 7 类，ABR(R4) 7 转 5 进骨干 Area 0 和普通 Area 1，Area 2 内无 4/5 类。",
+    "tip": "NSSA 内有 1/2/3/7 无 4/5；ABR 把 7 转 5 送到 Area 0 和普通区域。"
+   }
+  },
+  {
+   "id": 444,
+   "questionNumber": 88,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>在OSPF网络中，两台路由器邻居关系建立完成后，会交互DD报文，该报文中包含多个字段，请将以下字段与其表达的含义进行匹配。</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/c2213a2524beb5851e8bf61d6b98450d\"></p><p><br></p>",
+   "contentEn": "<p>In an OSPF network, once a neighbor relationship between two routers is established, they exchange DD packets containing multiple fields. Match each field with its corresponding meaning.</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/c2213a2524beb5851e8bf61d6b98450d\" alt=\"c2213a2524beb5851e8bf61d6b98450d\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>1-2,2-3,3-4,4-1</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/44103cbfd9184205905d1a5ae1c69d9b.png\"></p>",
+   "explanationEn": "<p><img src=\"https://cdn.yijiaoke.com/202605/44103cbfd9184205905d1a5ae1c69d9b.png\" alt=\"85e55f5542f526e2b42f1e9152999b86_7d12d21cca62d04ca92b81d8658694fb.png\" data-href=\"https://cdn.yijiaoke.com/202605/44103cbfd9184205905d1a5ae1c69d9b.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "3-1",
+    "1-2",
+    "2-3",
+    "4-4"
+   ],
+   "coach": {
+    "tag": "拖图·DD字段",
+    "diag": "首刷 4 组全错位。对照原图记牢 DD 报文 I(Init 首个)、M(More 后续还有)、MS(Master/Slave 主从)、Sequence Number(序列号防丢包)。",
+    "tip": "I=第一份，M=还有更多，MS=1为主，Seq=序列号有序可靠。"
+   }
+  },
+  {
+   "id": 518,
+   "questionNumber": 162,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "JUDGE",
+   "contentZh": "<p>在OSPF网络中，7类LSA只能由NSSA区域或STUB区域中的ASBR产生，用于描述到达OSPF域外的路由。</p>",
+   "contentEn": "In an OSPF network, Class 7 LSA messages can only be generated by ASBRs within NSSA or STUB areas, and are used to describe routes destined outside the OSPF domain.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"True\"},{\"label\":\"B\",\"value\":\"False\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "<p>7类LSA只能由NSSA区域的ASBR产生，用于描述到达OSPF域外的路由。STUB区域仅此禁止传入Type‑5 外部 LSA、Type‑7 NSSA LSA</p>",
+   "explanationEn": "Category 7 LSAs can only be generated by ASBRs in the NSSA area to describe routes arriving from outside the OSPF domain. The STUB area generates Category 5 LSAs.",
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "LSA 区域混淆",
+    "diag": "首刷判对，被“或 STUB 区域”四个字坑了！STUB 区域彻底禁止外部路由，不能产生 7 类 LSA；7 类 LSA【只能】由 NSSA 区域的 ASBR 产生。",
+    "tip": "7 类 LSA = NSSA 专属，Stub 区域既无 5 类也无 7 类。"
+   }
+  },
+  {
+   "id": 610,
+   "questionNumber": 254,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "OSPF的报文类型包括以下哪些项?",
+   "contentEn": "What message types does 254.OSPF include?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"Hello\"},{\"label\":\"B\",\"value\":\"Link State DD\"},{\"label\":\"C\",\"value\":\"Keeplive\"},{\"label\":\"D\",\"value\":\"Init\"},{\"label\":\"E\",\"value\":\"Database Description\"},{\"label\":\"F\",\"value\":\"Link State Request\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Hello\"},{\"label\":\"B\",\"value\":\"Link State DD\"},{\"label\":\"C\",\"value\":\"Keeplive\"},{\"label\":\"D\",\"value\":\"Init\"},{\"label\":\"E\",\"value\":\"Database Description\"},{\"label\":\"F\",\"value\":\"Link State Request\"}]",
+   "answer": "AEF",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/46daafa931ffaa68d1df7904e2dd5989\">",
+   "explanationEn": null,
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "E",
+    "F"
+   ],
+   "coach": {
+    "tag": "多选·漏选基础",
+    "diag": "首刷漏了 A（Hello）！OSPF 5 种报文：Hello、Database Description、Link State Request、LSU、LSAck（Keepalive 是 BGP，Init 是状态）。",
+    "tip": "OSPF 五报文：Hello / DD / LSR / LSU / LSAck，别漏 Hello！"
+   }
+  },
+  {
+   "id": 615,
+   "questionNumber": 259,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "以下哪些方法能够相对降低OSPF路由计算负荷?",
+   "contentEn": "Which of the following methods can relatively reduce the OSPF routing computation load?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"对普通区域路由手动汇总\"},{\"label\":\"B\",\"value\":\"使用等价负载均衡\"},{\"label\":\"C\",\"value\":\"部署Stub区域\"},{\"label\":\"D\",\"value\":\"使用静默端口(Silent-Interface)\"},{\"label\":\"E\",\"value\":\"划分OSPF非骨干区域\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Manual aggregation of routing for general areas\"},{\"label\":\"B\",\"value\":\"Use equivalent load balancing\"},{\"label\":\"C\",\"value\":\"Deploy the stub region\"},{\"label\":\"D\",\"value\":\"Use the Silent Interface\"},{\"label\":\"E\",\"value\":\"Division of OSPF non-backbone areas\"}]",
+   "answer": "ACE",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/21afb906eab71ed30ae55a90accbe242\">",
+   "explanationEn": null,
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E"
+   ],
+   "coach": {
+    "tag": "多选·全选综合征",
+    "diag": "首刷全选 ABCDE。等价负载均衡(B)只影响转发分担，Silent-Interface(D)只防建邻居但网段照样发，两者都不减路由计算负荷；真正减负荷的是汇总、Stub、划分区域。",
+    "tip": "减 OSPF 路由计算负荷三招：路由汇总 + 特殊区域(Stub/NSSA) + 划分多区域。"
+   }
+  },
+  {
+   "id": 618,
+   "questionNumber": 262,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "在OSPF网络中，OSPF路由器会发送Hello报文建立邻居关系，但不同网络类型发送Hello报文的方式不同。那么以下哪些网络类型会以组播方式发送Hello报文?",
+   "contentEn": "In an OSPF network, OSPF routers send Hello messages to establish neighbor relationships, but the transmission methods vary across different network types. Which of the following network types send Hello messages via multicast?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"Broadcast\"},{\"label\":\"B\",\"value\":\"P2P\"},{\"label\":\"C\",\"value\":\"NBMA\"},{\"label\":\"D\",\"value\":\"P2MP\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Broadcast\"},{\"label\":\"B\",\"value\":\"P2P\"},{\"label\":\"C\",\"value\":\"NBMA\"},{\"label\":\"D\",\"value\":\"P2MP\"}]",
+   "answer": "ABD",
+   "answerEn": null,
+   "explanationZh": "以下技术文档显示除了NBMA，其他都是对的<p><img src=\"https://up.zaixiankaoshi.com/2865604/question/a2d27fe4e63be35c3834e91ffc505441\"></p>",
+   "explanationEn": "The following technical documents indicate that, except for NBMA, all others are correct.",
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "D",
+    "C"
+   ],
+   "coach": {
+    "tag": "OSPF 网络类型",
+    "diag": "首刷选了 C（NBMA）和 D。恰恰相反：4 种类型中【只有 NBMA 全部单播】，Broadcast、P2P、P2MP 的 Hello 都是组播发！",
+    "tip": "OSPF 发 Hello 方式：唯独 NBMA 单播，其余 Broadcast/P2P/P2MP 均组播。"
+   }
+  },
+  {
+   "id": 635,
+   "questionNumber": 279,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "某企业办公网络采用OSPF路由协议实现网络通信，现工程师在一台路由器查看OSPF接口CE0/0/1的详细信息如下所示。那么以下关于该接口的描述，正确的是哪些项?<p><img src=\"https://up.zaixiankaoshi.com/2865604/question/d311222618b172674dd0b77c7f224d68\"></p>",
+   "contentEn": "<p>An enterprise office network uses the OSPF routing protocol for communication. The engineer is currently viewing the detailed information of OSPF interface CE0/0/1 on a router, as shown below. Which of the following descriptions regarding this interface are correct?</p><p><img src=\"https://cdn.yijiaoke.com/202606/907441c59fac4509845a29722e076c7e.png\" alt=\"e84dcf1b71f250b4094e1ef4b947a5e4_d311222618b172674dd0b77c7f224d68.png\" data-href=\"https://cdn.yijiaoke.com/202606/907441c59fac4509845a29722e076c7e.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"该接口不能接收或发送OSPF报文\"},{\"label\":\"B\",\"value\":\"该接口所属网段不能发布出去\"},{\"label\":\"C\",\"value\":\"该接口的网络类型为Broadcast\"},{\"label\":\"D\",\"value\":\"该接口为DR\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"This interface cannot receive or send OSPF messages.\"},{\"label\":\"B\",\"value\":\"The network segment to which this interface belongs cannot be published.\"},{\"label\":\"C\",\"value\":\"The network type of this interface is Broadcast\"},{\"label\":\"D\",\"value\":\"This interface is DR\"}]",
+   "answer": "AC",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/3f0249b31efaab41b619b85babb154d2\">",
+   "explanationEn": null,
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B",
+    "A"
+   ],
+   "coach": {
+    "tag": "OSPF Silent-Interface",
+    "diag": "首刷误选 B（网段不能发布）且漏了 C。图显接口为 Silent-Interface + Broadcast：静默接口【不收发 OSPF 报文】，但【所属网段照常发布】！",
+    "tip": "Silent-Interface 两句话：报文不收不发，直连网段照样发出去！"
+   }
+  },
+  {
+   "id": 668,
+   "questionNumber": 312,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "某企业网络中，运行OSPF路由协议实现网络通信，已知某路由器角色仅为ABR，那么该设备可能产生以下哪些类型的",
+   "contentEn": "In an enterprise network operating the OSPF routing protocol for communication, if a router is designated solely as an ABR (Access Border Router), what types of packets might this device generate?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"AS External LSA\"},{\"label\":\"B\",\"value\":\"ASBR Summary LSA\"},{\"label\":\"C\",\"value\":\"Network Summary LSA\"},{\"label\":\"D\",\"value\":\"NSSA LSA\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"AS External LSA\"},{\"label\":\"B\",\"value\":\"ASBR Summary LSA\"},{\"label\":\"C\",\"value\":\"Network Summary LSA\"},{\"label\":\"D\",\"value\":\"NSSA LSA\"}]",
+   "answer": "BC",
+   "answerEn": null,
+   "explanationZh": "路由器角色仅为ABR，只能产生1、2、3、4类的LSA，AD是ASBR设备产生的<p><img src=\"https://up.zaixiankaoshi.com/2865604/question/9cdaefe7e35274717e5653dfef993ad8\"></p>",
+   "explanationEn": "The router serves only as an ABR and can generate LSA types 1, 2, 3, and 4; AD is generated by an ASBR device.",
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B",
+    "A"
+   ],
+   "coach": {
+    "tag": "OSPF ABR LSA",
+    "diag": "首刷误选 A（5类 AS External）并漏了 C。纯 ABR 只产生 1/2/3(Network Summary)/4(ASBR Summary) 类；5类和7类由 ASBR 产生！",
+    "tip": "纯 ABR 产 3 类(Network Summary)+4 类(ASBR Summary)，绝不产 5/7 类。"
+   }
+  },
+  {
+   "id": 751,
+   "questionNumber": 395,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "FILL_BLANK",
+   "contentZh": "在OSPF网络中，若路由表的协议字段显示为（），则表示该路由为OSPF的外部路由。(英文字母全大写)",
+   "contentEn": "In an OSPF network, if the protocol field in the routing table displays (), it indicates that the route is an external OSPF route. (All letters are capitalized.)",
+   "optionsZh": "[\"O_ASE\"]",
+   "optionsEn": "[\"O_ASE\"]",
+   "answer": "O_ASE",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/c0baaab54b00779042ac58f7bf0c7c18\">",
+   "explanationEn": null,
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "FA"
+   ],
+   "coach": {
+    "tag": "填空·OSPF 标识",
+    "diag": "首刷填了 FA（那是 5/7 类 LSA 里的 Forwarding Address 转发地址！）。路由表 Protocol 字段里 OSPF 外部路由固定显示为【O_ASE】。",
+    "tip": "OSPF 路由表协议名：内部 OSPF，外部 O_ASE，NSSA 外部 O_NSSA。"
+   }
+  },
+  {
+   "id": 779,
+   "questionNumber": 423,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "在OSPF网络中，以下哪些网络类型建立OSPF邻居关系时，需确保在同一网段，且掩码要一致?",
+   "contentEn": "In an OSPF network, for which of the following network types must the OSPF neighbor relationships be established within the same subnet with identical mask configurations?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"P2MP\"},{\"label\":\"B\",\"value\":\"Point-to-point\"},{\"label\":\"C\",\"value\":\"NBMA\"},{\"label\":\"D\",\"value\":\"Broadcast\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"P2MP\"},{\"label\":\"B\",\"value\":\"Point-to-point\"},{\"label\":\"C\",\"value\":\"NBMA\"},{\"label\":\"D\",\"value\":\"Broadcast\"}]",
+   "answer": "ACD",
+   "answerEn": null,
+   "explanationZh": "根据官方资料。除了P2P不要求，其他都要求<p><img src=\"https://up.zaixiankaoshi.com/2865604/question/3a5a268f6f72c6089fbd3f760aea5433\"></p>",
+   "explanationEn": "According to official sources, only P2P is not required; all other requirements apply.",
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "C"
+   ],
+   "coach": {
+    "tag": "OSPF 掩码一致性",
+    "diag": "首刷漏了 D（Broadcast）。OSPF 四种网络类型中，【只有 P2P 不检查掩码一致】，Broadcast、NBMA、P2MP 建邻居全部要求同网段且掩码一致！",
+    "tip": "OSPF 掩码检查例外只有 P2P，其他 3 种（含 Broadcast）全查！"
+   }
+  },
+  {
+   "id": 789,
+   "questionNumber": 433,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>在OSPF网络中，OSPF根据链路层协议类型，将网络分为了四种类型。缺省情况下，请将以下链路层协议与对应的网络类型进行匹配。(Token可重复使用)</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/3b40a3a28da3b47b78a51c7b5a1ee1be\"></p><p><br></p>",
+   "contentEn": "<p>In an OSPF network, OSPF categorizes the network into four types based on the link layer protocol type. By default, match the following link layer protocols with their corresponding network types. (Tokens can be reused)</p><p><img src=\"https://cdn.yijiaoke.com/202605/69c7f7b0401d43d9a65f6d40f176166b.png\" alt=\"cf30c988e23c2f131db3b9693b3fc37f_3b40a3a28da3b47b78a51c7b5a1ee1be.png\" data-href=\"https://cdn.yijiaoke.com/202605/69c7f7b0401d43d9a65f6d40f176166b.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>1-2,2-3,2-4,4-1</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/19e1da84f4d04fff8cdc44fd40b3c853.png\"></p>",
+   "explanationEn": "<p><img src=\"https://cdn.yijiaoke.com/202605/4b78b2e0136844fc9f8c6ffd8a13ec90.png\" alt=\"47814969d97b41c3dec7f019ca61058a_a4637a5bd183de1b02988bf18a83186c.png\" data-href=\"https://cdn.yijiaoke.com/202605/4b78b2e0136844fc9f8c6ffd8a13ec90.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "4-1",
+    "2-2",
+    "3-3",
+    "1-4"
+   ],
+   "coach": {
+    "tag": "拖图·OSPF 默认类型",
+    "diag": "首刷只配对了 1 项。牢记华为默认映射：Ethernet → Broadcast；PPP / HDLC → P2P；Frame Relay / ATM → NBMA（P2MP 无默认链路）。",
+    "tip": "以太=Broadcast，PPP/HDLC=P2P，FR/ATM=NBMA，P2MP 无默认。"
+   }
+  },
+  {
+   "id": 802,
+   "questionNumber": 446,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "JUDGE",
+   "contentZh": "在OSPF网络中，若网络类型为NBMA，则路由器会以单播形式发送所有协议报文;若网络类型为Broadcast，则路由器会以组播形式发送所有协议报文。",
+   "contentEn": "In an OSPF network, if the network type is NBMA, the router sends all protocol packets in unicast format; if the network type is broadcast, the router sends all protocol packets in multicast format.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/820dd9fa1815bf3999bf42bba94851c9\">",
+   "explanationEn": null,
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "OSPF 单播 vs 组播",
+    "diag": "首刷判对。NBMA 确实全单播，但 Broadcast 网络【并非所有报文都是组播】：DD 报文和 LSR 报文都是【单播】发送的！",
+    "tip": "Broadcast 下 Hello/部分 LSU/LSAck 组播，但 DD 与 LSR 走单播！"
+   }
+  },
+  {
+   "id": 818,
+   "questionNumber": 462,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "在OSPF网络中，有多种报文类型，且每种报文的作用各不相同。其中，Hello报文的主要作用包括以下哪些项?",
+   "contentEn": "In an OSPF network, there are multiple types of packets, each serving distinct purposes. Which of the following are the primary functions of a Hello packet?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"邻居建立\"},{\"label\":\"B\",\"value\":\"邻居删除\"},{\"label\":\"C\",\"value\":\"邻居发现\"},{\"label\":\"D\",\"value\":\"邻居保持\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Neighborhood Establishment\"},{\"label\":\"B\",\"value\":\"Neighborhood deletion\"},{\"label\":\"C\",\"value\":\"The neighbor discovered\"},{\"label\":\"D\",\"value\":\"Neighboring maintenance\"}]",
+   "answer": "ACD",
+   "answerEn": null,
+   "explanationZh": "没有邻居删除<p><img src=\"https://up.zaixiankaoshi.com/2865604/question/43ddf775f7fc8ccf6d30ffe53a72130b\"></p>",
+   "explanationEn": "No neighbor deleted it.",
+   "topicId": "ospf",
+   "topicName": "OSPF 协议",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "C"
+   ],
+   "coach": {
+    "tag": "多选·漏选基础",
+    "diag": "首刷选了 A、C，漏了 D（邻居保持）。OSPF Hello 报文三大职责：邻居发现、邻居建立、邻居保持（通过周期发 Hello 维持 Dead Timer）。",
+    "tip": "Hello 三大功能：发现 + 建立 + 保持（没有“删除”）。"
+   }
+  },
+  {
+   "id": 456,
+   "questionNumber": 100,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "到目前为止，IGMP有三个版本。以下哪些是IGMP三个版本中都存在的报文?",
+   "contentEn": "To date, IGMP has three versions. Which of the following messages are present in all three versions of IGMP?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"特定组查询报文\"},{\"label\":\"B\",\"value\":\"成员报告报文\"},{\"label\":\"C\",\"value\":\"成员离开报文\"},{\"label\":\"D\",\"value\":\"普遍组查询报文\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Specific group query message\"},{\"label\":\"B\",\"value\":\"Member Report Message\"},{\"label\":\"C\",\"value\":\"The member leaves the message.\"},{\"label\":\"D\",\"value\":\"Universal Group Query Message\"}]",
+   "answer": "BD",
+   "answerEn": null,
+   "explanationZh": "IGMPv1中定义了基本的普遍组查询报文和成员报告报文，IGMPv2在此基础上添加了查询器选举和组成员离开的机制，IGMPv3中增加的主要功能是成员可以指定接收或指定不接收某些组播源的报文。",
+   "explanationEn": "IGMPv1 defines the basic universal group query packets and member reporting packets. IGMPv2 introduces mechanisms for querier election and group member departure. The primary feature added in IGMPv3 allows members to specify whether to receive or reject messages from specific multicast sources.",
+   "topicId": "multicast",
+   "topicName": "IP 组播",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "C",
+    "D",
+    "B"
+   ],
+   "coach": {
+    "tag": "多选·多钩干扰",
+    "diag": "首刷多钩了 C（成员离开报文）。IGMPv1 只有普遍组查询 + 成员报告 2 种报文，没有 Leave 离开报文（v2 才加）。",
+    "tip": "IGMPv1 仅两宝：普遍组查询 + 成员报告（故为三版本共有）。"
+   }
+  },
+  {
+   "id": 458,
+   "questionNumber": 102,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "SINGLE",
+   "contentZh": "在组播中优选RPF路由要遵循一定原则进行匹配，那么以下原则中，不属于优选RPF路由原则的是哪一项?",
+   "contentEn": "In multicast, selecting an optimal RPF route requires adherence to specific matching principles. Among the following principles, which one does not belong to the criteria for selecting an optimal RPF route?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"路由优先级(Pre值)\"},{\"label\":\"B\",\"value\":\"掩码最长匹配\"},{\"label\":\"C\",\"value\":\"组播静态路由&gt;MBGP路由&gt;单播路由\"},{\"label\":\"D\",\"value\":\"接口开销最小\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Routing priority (Pre value)\"},{\"label\":\"B\",\"value\":\"Maximum Mask Matching\"},{\"label\":\"C\",\"value\":\"Multicast static routing&gt; MBGP routing&gt; Unicast routing\"},{\"label\":\"D\",\"value\":\"Minimum interface overhead\"}]",
+   "answer": "D",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/e8d855d6324a2cedd0a780cb6424f26c\">",
+   "explanationEn": null,
+   "topicId": "multicast",
+   "topicName": "IP 组播",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "审题反转+原则",
+    "diag": "首刷选 A（Pre 值是 RPF 优选原则！）。题目问【不属于】的——RPF 优选看①最长掩码 ②Pre 优先级 ③表类型(静态>MBGP>单播)，不看接口开销！",
+    "tip": "RPF 三板斧：掩码最长 → Pre 小 → 静>MBGP>单（不比 Cost）。"
+   },
+   "reverseStem": true
+  },
+  {
+   "id": 539,
+   "questionNumber": 183,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "SINGLE",
+   "contentZh": "以下关于IGMPv1和IGMPv2的描述，错误的是哪一项？",
+   "contentEn": "Which of the following descriptions about IGMPv1 and IGMPv2 is incorrect?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"IGMPv1支持普遍组查询\"},{\"label\":\"B\",\"value\":\"IGMPv2报文类型包括成员离开报文\"},{\"label\":\"C\",\"value\":\"IGMPv2不支持特定组查询\"},{\"label\":\"D\",\"value\":\"IGMPv1报文类型不包含成员离开报文\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"IGMPv1 supports universal group queries\"},{\"label\":\"B\",\"value\":\"IGMPv2 message types include member leave messages\"},{\"label\":\"C\",\"value\":\"IGMPv2 does not support specific group queries.\"},{\"label\":\"D\",\"value\":\"The IGMPv1 message type does not include a member exit message\"}]",
+   "answer": "C",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/616426689c9d09f5134ba2725bdb39e4\">",
+   "explanationEn": null,
+   "topicId": "multicast",
+   "topicName": "IP 组播",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "D"
+   ],
+   "coach": {
+    "tag": "审题反转+IGMP",
+    "diag": "首刷选 D（v1 确实不含离开报文，D 对）。题干问【错误的】——IGMPv2 明确支持【特定组查询】，所以 C“不支持”错误。",
+    "tip": "IGMPv2 新增三件套：查询器选举 + 离开报文 + 特定组查询。"
+   },
+   "reverseStem": true
+  },
+  {
+   "id": 576,
+   "questionNumber": 220,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "SINGLE",
+   "contentZh": "为了减少用户主机所在网段内的IGMP协议报文数量，可以在二层设备上部署IGMP snooping proxy功能，但是IGMP snooping proxy对接收到的协议报文的处理方式并非完全一致，以下关于该协议处理报文方式的描选，错误的是哪一项?",
+   "contentEn": "To reduce the number of IGMP protocol packets within the network segment where user hosts reside, an IGMP snooping proxy can be deployed on Layer 2 devices. However, IGMP snooping proxies handle received protocol packets differently. Which of the following statements about how this protocol processes packets is incorrect?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"如果接收到的是IGMP报告报文，会直接丢弃\"},{\"label\":\"B\",\"value\":\"如果接收到的是普遍组查询报文，会向本VLAN内除接收接口以外的所有接口发送IGMP普遍组查询报文\"},{\"label\":\"C\",\"value\":\"如果接收到的是IGMP特定源组查询报文，会直接丢弃\"},{\"label\":\"D\",\"value\":\"如果接收到的是IGMP特定组查询报文，会直接丢弃\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"If an IGMP report message is received, it will be discarded directly.\"},{\"label\":\"B\",\"value\":\"If a general group query message is received, it sends the IGMP general group query message to all interfaces within this VLAN except the receiving interface.\"},{\"label\":\"C\",\"value\":\"If an IGMP-specific source group query message is received, it will be discarded directly.\"},{\"label\":\"D\",\"value\":\"If an IGMP specific group query message is received, it will be discarded directly.\"}]",
+   "answer": "A",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/768156834619e4246394c34b7551ee77\">",
+   "explanationEn": null,
+   "topicId": "multicast",
+   "topicName": "IP 组播",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "C"
+   ],
+   "coach": {
+    "tag": "组播二层机制",
+    "diag": "首刷选 C。IGMP Snooping Proxy 收到特定组/特定源组查询确实直接丢弃（CD对），但收到【报告报文】要处理并代向上游汇报，绝不会直接丢弃（A错）。",
+    "tip": "Snooping Proxy：收 Report 要处理上送（绝不丢），收特定组查询才丢弃。"
+   },
+   "reverseStem": true
+  },
+  {
+   "id": 621,
+   "questionNumber": 265,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "JUDGE",
+   "contentZh": "组播并不独立维护网络中的单播路由信息，在创建PIM路由表项时必须依赖网络中现有的单播路由信息执行RPF检查。如果到达某确定地址的单播路由不存在，则无法通过RPF检查。",
+   "contentEn": "Multicast does not independently maintain unicast routing information in the network; when creating PIM routing table entries, it must rely on existing unicast routing information to perform RPF checks. If no unicast route exists for a specified address, the RPF check fails.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "rpf可以依靠三种路由表进行查找。有单播路由表，mbgp路由，组播静态路由。不单单依赖于单播路由 <p><img src=\"https://up.zaixiankaoshi.com/2865604/question/a432ebbbd8a02d8af3d32faf7eacce8b\"></p>",
+   "explanationEn": "RPF can perform lookups using three types of routing tables: unicast routing tables, MIBGP routing, and multicast static routing. It does not rely solely on unicast routing.",
+   "topicId": "multicast",
+   "topicName": "IP 组播",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "RPF 路由表来源",
+    "diag": "首刷判对。RPF 并不只依赖单播路由表，而是综合【单播路由表、MBGP 路由表、组播静态路由表】三张表做检查！",
+    "tip": "RPF 查三表：组播静态 + MBGP + 单播路由，缺单播路由依然可通 RPF。"
+   }
+  },
+  {
+   "id": 685,
+   "questionNumber": 329,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "IGMP组表项在组播转发中起到了重要的作用，某管理员通过命令查看一个组播表项信息如下。以下关于该表项的描述，正确的是哪些项?<p><img src=\"https://up.zaixiankaoshi.com/2865604/question/b3562e3c8f5e98ca5b54766856847902\"></p>",
+   "contentEn": "<p>IGMP group entries play a crucial role in multicast forwarding. An administrator viewed the information of a multicast entry using the following command. Which of the following descriptions about this entry are correct?</p><p><img src=\"https://cdn.yijiaoke.com/202606/54c7d71cdcd24cb28074068b041696af.png\" alt=\"868af621702be7cfb0434c26f3932df5_b3562e3c8f5e98ca5b54766856847902.png\" data-href=\"https://cdn.yijiaoke.com/202606/54c7d71cdcd24cb28074068b041696af.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"该表项可用于构建相应(S，G)表项\"},{\"label\":\"B\",\"value\":\"Expires代表了该组的老化时间\"},{\"label\":\"C\",\"value\":\"该表项是由用户主机发送的IGMP加入报文触发创建的\"},{\"label\":\"D\",\"value\":\"225.1.1.2是用户加入的组地址\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"This table entry can be used to construct the corresponding (S, G) table entry.\"},{\"label\":\"B\",\"value\":\"\\\"Expires\\\" represents the aging time of this group.\"},{\"label\":\"C\",\"value\":\"This table entry was created by an IGMP join message sent from the user host.\"},{\"label\":\"D\",\"value\":\"225.1.1.2 is the group address to which the user has joined\"}]",
+   "answer": "BCD",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/7f4a3b580a63ec1bf81a471bb06c9660\">",
+   "explanationEn": null,
+   "topicId": "multicast",
+   "topicName": "IP 组播",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "coach": {
+    "tag": "多选·全选综合征",
+    "diag": "首刷全选 ABCD，多选了 A。IGMP 组表项只包含组地址 G 不含源 S，所以用于构建【(*, G)】表项，而非 (S, G) 表项！",
+    "tip": "IGMPv1/v2 组表项无源地址 → 构建 (*, G)，不是 (S, G)。"
+   }
+  },
+  {
+   "id": 824,
+   "questionNumber": 468,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>请将以下IPv4组播地址的范围和对应的含义进行匹配。</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/e1cf2e241b69fe8d6c46cc7bd4e9b720\"></p><p><br></p>",
+   "contentEn": "<p>Match the range and corresponding meanings of the following IPv4 multicast addresses.</p><p><img src=\"https://cdn.yijiaoke.com/202605/c6b9c3e4fd5642068443ce6fc7710370.png\" alt=\"a3b209d666f740f4f8be88ce4861bec8_e1cf2e241b69fe8d6c46cc7bd4e9b720.png\" data-href=\"https://cdn.yijiaoke.com/202605/c6b9c3e4fd5642068443ce6fc7710370.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>1-2,2-3,3-1,4-4</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/6ae8d7c094c2410f80de6dc0c7a385d6.png\"></p>",
+   "explanationEn": "<p><img src=\"https://cdn.yijiaoke.com/202605/dd73ad242e044db28aa1a6c7d59db463.png\" alt=\"4fe89c94037b5f0424211b37ae01ee6c_ba573f777f21e9791a98b4679bbfb3c1.png\" data-href=\"https://cdn.yijiaoke.com/202605/dd73ad242e044db28aa1a6c7d59db463.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "topicId": "multicast",
+   "topicName": "IP 组播",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "1-1",
+    "2-2",
+    "3-3",
+    "4-4"
+   ],
+   "coach": {
+    "tag": "拖图·组播地址段",
+    "diag": "首刷直接按 1-1/2-2/3-3/4-4 顺配导致前 3 个全错。记清 4 段：224.0.0.0/24 永久组、232.0.0.0/8 SSM 专用、239.0.0.0/8 本地管理组、其余临时组。",
+    "tip": "组播地址速记：224.0.0 永久、232 SSM、239 本地私用、其余 ASM 临时。"
+   }
+  },
+  {
+   "id": 841,
+   "questionNumber": 485,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "从下关于IP组播服务模型的描述，正确的是哪些项?",
+   "contentEn": "Which of the following statements about the IP multicast service model are correct?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"组播服务模型的分类是针对接收者主机的，对组播源没有区别\"},{\"label\":\"B\",\"value\":\"SSM模型中针对每一个(源，组)信息都会生成表项\"},{\"label\":\"C\",\"value\":\"SSM模型要求同一个源上不同的组播应用可以使用相同的ssm地址来区分\"},{\"label\":\"D\",\"value\":\"ASM模型要求ASM地址只能被一种组播应用\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"The classification of multicast service models is based on the receiving host, with no distinction made between multicast sources.\"},{\"label\":\"B\",\"value\":\"In the SSM model, a table entry is generated for each (source, group) piece of information.\"},{\"label\":\"C\",\"value\":\"The SSM model requires that different multicast applications on the same source can use the same SSM address for identification.\"},{\"label\":\"D\",\"value\":\"The ASM model requires that an ASM address can only be used by a single multicast application.\"}]",
+   "answer": "ABD",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/c5b2be1934c7db8b46cee6776ae6224c\">",
+   "explanationEn": null,
+   "topicId": "multicast",
+   "topicName": "IP 组播",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "coach": {
+    "tag": "多选·全选综合征",
+    "diag": "首刷全选 ABCD，多选了 C。SSM 用 (S,G) 标识流，【同一个源上不同组播应用必须使用不同的 SSM 组地址】来区分，不能用同一个地址！",
+    "tip": "SSM 里源 S 相同的话，不同应用必须换不同的组播地址 G。"
+   }
+  },
+  {
+   "id": 396,
+   "questionNumber": 40,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "JUDGE",
+   "contentZh": "路由器查找FIB表时，若匹配表项中的Tunnel lD为0，则表示匹配该项的报文通过隧道转发，如:MPLS隧道转发。",
+   "contentEn": "When a router searches the FIB table, if the Tunnel ID in the matched entry is 0, it indicates that the corresponding packet is forwarded via a tunnel—for example, MPLS tunnel forwarding.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/7a333a97649b80af3d7875d38b1beac2\">",
+   "explanationEn": null,
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "概念记反",
+    "diag": "首刷判对。FIB 表中 Tunnel ID 为 0 表示【不通过隧道转发】（直接普通 IP 转发）；非 0 才代表走 MPLS 等隧道转发。",
+    "tip": "Tunnel ID = 0 → 无隧道，纯 IP；≠ 0 → 走隧道。"
+   }
+  },
+  {
+   "id": 408,
+   "questionNumber": 52,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "<p>用路由策略进行路由过滤时，以下选项中的哪些路由前缀，在匹配图中的IP-Prefix时会被deny掉?</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/b17c2c7d207b7754b6eba26f1933217a\"></p><p><br></p>",
+   "contentEn": "<p>When performing routing filtering using routing policies, which of the following routing prefixes will be denied when matching the IP-P Prefix in the routing diagram?</p><p><img src=\"https://cdn.yijiaoke.com/202606/d46b8f54d0154072ba6bf7a909cd072e.png\" alt=\"2e75b4a5c71081cb4f81392a64a8502a_b17c2c7d207b7754b6eba26f1933217a.png\" data-href=\"https://cdn.yijiaoke.com/202606/d46b8f54d0154072ba6bf7a909cd072e.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"1.1.1.1/26\"},{\"label\":\"B\",\"value\":\"1.1.1.2/16\"},{\"label\":\"C\",\"value\":\"1.1.1.1/32\"},{\"label\":\"D\",\"value\":\"1.1.1.1/24\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"1.1.1.1/26\"},{\"label\":\"B\",\"value\":\"1.1.1.2/16\"},{\"label\":\"C\",\"value\":\"1.1.1.1/32\"},{\"label\":\"D\",\"value\":\"1.1.1.1/24\"}]",
+   "answer": "BD",
+   "answerEn": null,
+   "explanationZh": "ip-prefix节点10的配置是掩码允许通过大于等于26小于等于32的网络，其他的就被默认deny掉",
+   "explanationEn": "The configuration of IP Prefix Node 10 uses a mask that allows traffic on networks with lengths greater than or equal to 26 and less than or equal to 32; all other ranges are denied by default.",
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "C"
+   ],
+   "coach": {
+    "tag": "审题反转",
+    "diag": "首刷选了 A、C，正好选成了会被【permit】的项！题干问的是会被【deny】掉的前缀（掩码不在 [26,32] 范围内的 /16 和 /24）。",
+    "tip": "看到 deny/错误/不属于 立刻停半秒，把最终答案反过来校验！"
+   },
+   "reverseStem": true
+  },
+  {
+   "id": 462,
+   "questionNumber": 106,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "在网络中，存在着大量针对CPU的恶意报文以及需要正常上送CPU的各类报文。为了保证CPU对正常业务进行响应，设备提供了本机防攻击功能。以下关于该功能的描述，正确的是哪些项?",
+   "contentEn": "In networks, there are numerous malicious packets targeting the CPU as well as various packets that need to be properly delivered to the CPU. To ensure the CPU responds correctly to normal operations, the device incorporates native attack prevention functionality. Which of the following descriptions regarding this feature are accurate?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"设备可以在防攻击策略中对上送CPU的报文按照协议优先级进行调度，保证优先级高的协议先得到处理\"},{\"label\":\"B\",\"value\":\"为了保证基于会话的应用层数据在攻击发生时可以正常运行，可以配置动态链路保护功能\"},{\"label\":\"C\",\"value\":\"设备对不同类型的报文只可以设置相同的限制速率，从而减少上送CPU的报文数量\"},{\"label\":\"D\",\"value\":\"所有CPU防攻击功能对设备的管理网口也可以起作用\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"The device can schedule messages sent to the CPU according to protocol priority within the attack prevention strategy, ensuring that higher-priority protocols are processed first.\"},{\"label\":\"B\",\"value\":\"To ensure that application-layer data based on sessions functions properly during an attack, the Dynamic Link Protection (DLP) feature can be configured.\"},{\"label\":\"C\",\"value\":\"The device can only apply the same rate limit to different types of messages, thereby reducing the number of messages sent to the CPU.\"},{\"label\":\"D\",\"value\":\"All CPU attack prevention features also apply to the device's management network ports.\"}]",
+   "answer": "AB",
+   "answerEn": null,
+   "explanationZh": "C错，设备对不同类型的报文可以单独设置限制速率；<p>D错，所有CPU防攻击功能对设备的管理网口也不起作用</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/de5f3ed25ca901d65bb1e2ae54fe6b09\"></p>",
+   "explanationEn": "Option C is incorrect; devices can individually set rate limits for different types of packets. Option D is also incorrect; all CPU-based attack prevention features do not apply to the device's management network ports.",
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "D",
+    "C",
+    "A"
+   ],
+   "coach": {
+    "tag": "多选·正反全错",
+    "diag": "首刷选了错的 C、D，漏了 B。本机防攻击可对不同报文【单独】限速（C错），且对【管理网口不起作用】（D错）；支持协议调度(A)与动态链路保护(B)。",
+    "tip": "CPU 防攻击：能分协议单独限速、有动态链路保护、不管管理口。"
+   }
+  },
+  {
+   "id": 496,
+   "questionNumber": 140,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "JUDGE",
+   "contentZh": "在RSTP网络中，如果一个接口收到一个RST BPDU，发现自身缓存的RST BPDU优于收到的RST BPDU，则会直接丢弃收到的RST BPDU，不做其他回应。",
+   "contentEn": "In an RSTP network, if an interface receives an RST BPDU and finds that its own cached RST BPDU is superior to the received one, it will directly discard the received RST BPDU without any further response.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/fbeccd64e5e0c3f15174c3d39d6af974\">",
+   "explanationEn": null,
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "RSTP 快速收敛",
+    "diag": "首刷判对。STP 才会等老化，RSTP 接口收到次优 RST BPDU 时【不会直接丢弃不管】，而是立即发送本端缓存的更优 RST BPDU，实现秒级收敛。",
+    "tip": "RSTP 收次优 BPDU → 立刻回击更优 BPDU（不沉默丢弃）。"
+   }
+  },
+  {
+   "id": 523,
+   "questionNumber": 167,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "基于会话的状态检测防火墙对于首包和后续包有不同的处理流程，那么以下关于该流程的描述，正确的是哪些项?",
+   "contentEn": "A session-based stateful firewall employs distinct processing procedures for the initial packet and subsequent packets. Which of the following descriptions regarding this process are correct?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"状态检测存在冻结时间，若长时间没有报文匹配的话会冻结该会话，在此之后如果依然有报文匹配，则不需要重新建立会话。这样既节约系统资源，又能够起到快速响应的作用\"},{\"label\":\"B\",\"value\":\"在状态检查机制打开的情况下，后续包不需要进行安全策略检查，直接允许通过\"},{\"label\":\"C\",\"value\":\"报文到达防火墙时，会查找会话表，如果没有匹配，防火墙会对报文直接丢弃\"},{\"label\":\"D\",\"value\":\"在状态检查机制打开的情况下，防火墙处理TCP报文时，只有SYN报文才能建立会话\"},{\"label\":\"E\",\"value\":\"报文到达防火墙时，会查找会话表，如果匹配，防火墙会进行后续包处理流程\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"State detection has a freezing period; if no message matches is detected for an extended duration, the session is frozen. Subsequently, if another message match is found, the session does not need to be re-established. This approach conserves system resources while ensuring rapid response.\"},{\"label\":\"B\",\"value\":\"When the status inspection mechanism is enabled, subsequent packets do not require security policy checks and are directly permitted to pass.\"},{\"label\":\"C\",\"value\":\"When a packet arrives at the firewall, it checks the session table. If no match is found, the firewall discards the packet directly.\"},{\"label\":\"D\",\"value\":\"When the state inspection mechanism is enabled, the firewall processes TCP packets such that only SYN packets can establish sessions.\"},{\"label\":\"E\",\"value\":\"When a packet arrives at the firewall, it checks the session table. If a match is found, the firewall proceeds with the subsequent packet processing procedure.\"}]",
+   "answer": "BDE",
+   "answerEn": null,
+   "explanationZh": "状态检测是包过滤技术的发展，它考虑报文前后的关联性，检测的是连接状态而非单个报文。<br>状态检测防火墙就是支持状态检测功能的防火墙。<br>防火墙状态检测开启情况下，流量的首包会创建会话表项，后续包即可直接匹配会话表项<br>防火墙为各种协议设定了会话老化机制。当一条会话在老化时间内没有被任何报文匹配，则会被从会话表中删除。这种机制可以避免防火墙的设备资源被大量无用、陈旧的会话表项消耗。<br><img src=\"https://up.zaixiankaoshi.com/2865604/question/de2fe92abe517050e5de600d8173cbbc\">",
+   "explanationEn": "State monitoring represents an advancement in packet filtering technology. It considers the context of packets before and after them, detecting connection states rather than individual packets.A stateful firewall is a firewall that supports stateful detection functionality.\nWhen firewall status monitoring is enabled, the first packet of traffic creates a session table entry, allowing subsequent packets to be directly matched to that entry.\nThe firewall implements a session aging mechanism for various protocols. If a session remains unmatched with any packets during the aging period, it is removed from the session table,This mechanism prevents the firewall's resources from being consumed by numerous unnecessary and outdated session entries",
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B",
+    "D",
+    "A"
+   ],
+   "coach": {
+    "tag": "防火墙会话流程",
+    "diag": "首刷多选了 A（防火墙只有会话老化删除，没有“冻结会话”机制！），漏了 E。未命中会话表走首包安全策略（非直接丢弃）。",
+    "tip": "防火墙无“冻结”，只有老化删除；命中→后续包直通，未命中→首包查策略。"
+   }
+  },
+  {
+   "id": 538,
+   "questionNumber": 182,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "JUDGE",
+   "contentZh": "USG防火墙上提供了Local区域，代表防火墙本身。凡是由防火墙主动发出的报文均可认为是从Local区域中发出，凡是需要防火墙响应并处理(不是转发)的报文均可认为是由Local区域接收。",
+   "contentEn": "The USG firewall provides a Local zone, representing the firewall itself. All packets actively transmitted by the firewall are considered originating from the Local zone, while all packets requiring the firewall's response and processing (not forwarding) are deemed received from the Local zone.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "answer": "A",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/92628e7507b9878eec12a52414afa01e\">",
+   "explanationEn": null,
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B"
+   ],
+   "coach": {
+    "tag": "防火墙区域定义",
+    "diag": "首刷判错。Local 区域即防火墙自身：凡由防火墙主动发出、或目的为防火墙自身需其响应（非转发）的流量，均归 Local 区域。",
+    "tip": "发自防火墙或终结于防火墙本身 = Local 区域（优先级100）。"
+   }
+  },
+  {
+   "id": 575,
+   "questionNumber": 219,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "MSTP在RSTP的基础上，新增了以下哪些端口角色?",
+   "contentEn": "What additional port roles has MSTP introduced compared to RSTP?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"Master端口\"},{\"label\":\"B\",\"value\":\"Backup端口\"},{\"label\":\"C\",\"value\":\"边缘端口\"},{\"label\":\"D\",\"value\":\"域边缘端囗\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Master port\"},{\"label\":\"B\",\"value\":\"Backup port\"},{\"label\":\"C\",\"value\":\"Edge port\"},{\"label\":\"D\",\"value\":\"Domain edge endpoint\"}]",
+   "answer": "AD",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/187221d2c14a0700db1b6957aae6b7cd\">",
+   "explanationEn": null,
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "coach": {
+    "tag": "多选·全选综合征",
+    "diag": "首刷全选 ABCD。Backup 端口和边缘端口(Edge)在 RSTP 中就已存在！MSTP 新增的只有【Master 端口】和【域边缘端口】。",
+    "tip": "MSTP 只新增 2 个端口角色：Master + 域边缘（Backup/Edge 是 RSTP 老角色）。"
+   }
+  },
+  {
+   "id": 662,
+   "questionNumber": 306,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "JUDGE",
+   "contentZh": "Telemetry采样的原始数据只可来自网络设备的转发面，目前支持采集设备的接口流量统计、CPU或内存数据等信息。",
+   "contentEn": "The raw data for telemetry sampling can only be sourced from the forwarding plane of network devices, currently supporting the collection of interface traffic statistics, CPU or memory data, and other relevant information from devices.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/ded2b29eb2e471211ad40433b23049ac\">",
+   "explanationEn": null,
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "Telemetry 数据源",
+    "diag": "首刷判对。Telemetry 采样数据【不仅】来自转发面，还可来自控制面和管理面（如 CPU/内存属于控制管理面，题目“只可来自转发面”太绝对）。",
+    "tip": "见到“只可/只能/一定”先警觉：Telemetry 覆盖转发面+控制面+管理面。"
+   }
+  },
+  {
+   "id": 671,
+   "questionNumber": 315,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>在STP网络中，会依次选举出根桥、根端口、指定端口等，且每个端口的选举规则不同，请按顺序排列出选举根端口的步骤。</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/e26e755744abec14d9d1d779ab6bb96d\"></p><p><br></p>",
+   "contentEn": "<p>In an STP network, the root bridge, root port, and designated ports are elected sequentially, with each port following distinct election rules. Please outline the steps for selecting the root port in order.</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/e26e755744abec14d9d1d779ab6bb96d\" alt=\"e26e755744abec14d9d1d779ab6bb96d\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>2-1,3-2,5-4,6-3</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/0caccb5ba2114b169917b15a6534c2d4.png\"></p>",
+   "explanationEn": "<p><img src=\"https://cdn.yijiaoke.com/202605/0734819f7f5a443c9e5120c3c5387cc6.png\" alt=\"bcdde0e447a7708474e0d38401dc3007_0caccb5ba2114b169917b15a6534c2d4.png\" data-href=\"https://cdn.yijiaoke.com/202605/0734819f7f5a443c9e5120c3c5387cc6.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "FIXED_LATER",
+   "firstPicked": [
+    "2-1",
+    "3-2",
+    "6-3",
+    "5-4"
+   ],
+   "coach": {
+    "tag": "拖图·STP 根端口(曾错)",
+    "diag": "首刷曾错后来改对，放入专项加固防遗忘！根端口选举 4 步顺口溜：入向 RPC → 对端 BID → 对端 PID → 本端 PID（全是越小越优）。",
+    "tip": "选根端口四步：开销(RPC) → 上游桥ID → 上游端口ID → 本端端口ID。"
+   }
+  },
+  {
+   "id": 686,
+   "questionNumber": 330,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "IPv6在设计的时候考虑到IPv4的弊端，进行了改良和更新。相较于IPv4协议，IPv6协议具有以下哪些优势?",
+   "contentEn": "IPv6 was designed to address the shortcomings of IPv4, incorporating improvements and updates. Compared to the IPv4 protocol, what advantages does the IPv6 protocol offer?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"IPv6协议内置支持通过地址自动配置方式使主机自动发现网络并获取IPv6地址\"},{\"label\":\"B\",\"value\":\"可实现Qos\"},{\"label\":\"C\",\"value\":\"支持IPSec的认证和加密\"},{\"label\":\"D\",\"value\":\"支持源MAC过滤\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"The IPv6 protocol natively supports automatic address configuration, enabling hosts to discover networks and obtain IPv6 addresses automatically.\"},{\"label\":\"B\",\"value\":\"might-have-been Qos\"},{\"label\":\"C\",\"value\":\"Supports IPSec authentication and encryption\"},{\"label\":\"D\",\"value\":\"Support source MAC filtering\"}]",
+   "answer": "AC",
+   "answerEn": null,
+   "explanationZh": "IPV4和IPV6都可以实现QoS，所以实现QoS不是IPV6相较于IPV4的优势，所以B选项错误；同时IPv6是网络层协议，不能支持层MAC地址过滤，D选项错误。",
+   "explanationEn": "Both IPv4 and IPv6 support QoS; therefore, implementing QoS is not an advantage of IPv6 over IPv4, making option B incorrect. Additionally, since IPv6 is a network layer protocol, it cannot support MAC address filtering at the layer level, rendering option D incorrect as well.",
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B",
+    "C"
+   ],
+   "coach": {
+    "tag": "IPv6 相对优势",
+    "diag": "首刷选了 B（QoS）漏了 A（地址自动配置）。IPv4 同样支持 QoS，不是 IPv6 独有优势；IPv6 核心优势是 SLAAC 地址自动配置 + 内置 IPSec。",
+    "tip": "IPv6 独有优势：海量地址 + SLAAC 自动配置 + 内置 IPSec（QoS 两代都有）。"
+   }
+  },
+  {
+   "id": 689,
+   "questionNumber": 333,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "JUDGE",
+   "contentZh": "当防火墙接收到一个报文且没有命中会话表时会直接丢弃，从而防止外部攻击，可以有效保障企业内部的信息安全。",
+   "contentEn": "When a firewall receives a packet and finds no match in the session table, it discards the packet immediately, thereby preventing external attacks and effectively safeguarding internal corporate information security.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/bafb695c52c8d901dffd6d7eed4dbf53\">",
+   "explanationEn": null,
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "防火墙首包机制",
+    "diag": "首刷判对（与 #167 同源连错！）。防火墙未命中会话表时【不会直接丢弃】，而是进入首包处理流程，匹配安全策略决定放行并建会话还是丢弃。",
+    "tip": "未命中会话表 ≠ 直接丢弃，而是走首包安全策略检查！"
+   }
+  },
+  {
+   "id": 709,
+   "questionNumber": 353,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>华为防火墙默认的安全区域的优先级无法更改，请将以下华为防火墙的区域和默认的安全优先级进行匹配。</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/3be02eb15d16682c01fb43de17423772\"></p><p><br></p>",
+   "contentEn": "<p>The priority of the default security zone in the Huawei firewall cannot be changed. Match the following zones of the Huawei firewall with their default security priorities.</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/3be02eb15d16682c01fb43de17423772\" alt=\"3be02eb15d16682c01fb43de17423772\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>1-2,2-3,3-4,4-1</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/9cbe36a5b2254029a535a910fa0b85f9.png\"></p>",
+   "explanationEn": "<p><img src=\"https://cdn.yijiaoke.com/202605/9cbe36a5b2254029a535a910fa0b85f9.png\" alt=\"ce6acb5c682aa0e6911e8cf044b9b457_a02b1f4f98db92c9cfdf28ae5e6e90d7.png\" data-href=\"https://cdn.yijiaoke.com/202605/9cbe36a5b2254029a535a910fa0b85f9.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "4-1",
+    "3-2",
+    "2-3",
+    "1-4"
+   ],
+   "coach": {
+    "tag": "拖图·防火墙优先级",
+    "diag": "首刷把 4 个区域优先级完全颠倒配错。牢记华为 USG 四个默认区域（不可修改）：Local=100、Trust=85、DMZ=50、Untrust=5。",
+    "tip": "防火墙四区优先级倒背如流：Local 100 / Trust 85 / DMZ 50 / Untrust 5。"
+   }
+  },
+  {
+   "id": 719,
+   "questionNumber": 363,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>在wlan网络中，工程师可以通过VLAN pool将接入的用户分配到不同的VLAN，从而减少广播域，提升网络性能。其中VLAN pool提供顺序分配和HASH分配两种分配方式，请将以下两种分配方式与其优缺点相对应。(token可重复使用)</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/8cd141894ba0ca3222c4b4d499fe6064\"></p><p><br></p>",
+   "contentEn": "<p>In a WLAN network, engineers can assign connected users to different VLANs using a VLAN pool, thereby reducing the broadcast domain and improving network performance. The VLAN pool supports two allocation methods: sequential allocation and HASH allocation. Correspond the following two methods to their respective advantages and disadvantages. (Tokens are reusable.)</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/8cd141894ba0ca3222c4b4d499fe6064\" alt=\"8cd141894ba0ca3222c4b4d499fe6064\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>1-2,1-4,2-1,2-3</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/67942e3df3ea4d77bd71a83c86de2f7f.png\"></p>",
+   "explanationEn": "<p><img src=\"https://cdn.yijiaoke.com/202605/67942e3df3ea4d77bd71a83c86de2f7f.png\" alt=\"660bcaddc6e85a36c12fe87df16aa317_06018c1d9c715423883257860b9a9c9d.png\" data-href=\"https://cdn.yijiaoke.com/202605/67942e3df3ea4d77bd71a83c86de2f7f.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "1-1",
+    "1-2",
+    "1-3",
+    "2-4"
+   ],
+   "coach": {
+    "tag": "拖图·VLAN Pool",
+    "diag": "首刷把顺序分配和 Hash 分配的优缺点配混了（与 #465 连错！）。顺序分配=IP 分配均匀但用户换 VLAN；Hash 分配=同用户总拿同 VLAN 但可能分布不均。",
+    "tip": "顺序=均匀但不固定；Hash=固定同VLAN/IP但可能不均。"
+   }
+  },
+  {
+   "id": 721,
+   "questionNumber": 365,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "DRAG",
+   "contentZh": "<p>请将以下IPv6的报头按顺序进行排序。</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/0b06b1738f187248a2e24343cff26f54\"></p><p><br></p>",
+   "contentEn": "<p>Sort the following IPv6 headers in order.</p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/0b06b1738f187248a2e24343cff26f54\" alt=\"0b06b1738f187248a2e24343cff26f54\" data-href=\"\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[]",
+   "optionsEn": "[]",
+   "answer": "<P>1-2,2-1,3-3,4-4,5-5</P>",
+   "answerEn": null,
+   "explanationZh": "<p><img src=\"https://cdn.yijiaoke.com/202605/ee068f53a5fa418082ca2096706344ef.png\"></p><p><img src=\"https://cdn.yijiaoke.com/202605/1ae8880096ee4ebeb414d5186953411a.png\"></p>",
+   "explanationEn": "<p><img src=\"https://cdn.yijiaoke.com/202605/07515d6a1ab14cff9632bcaffd2a8455.png\" alt=\"31f152bc0a7af5661a6f4df9101fe2f4_ee068f53a5fa418082ca2096706344ef.png\" data-href=\"https://cdn.yijiaoke.com/202605/07515d6a1ab14cff9632bcaffd2a8455.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "2-1",
+    "5-2",
+    "4-3",
+    "1-4",
+    "3-5"
+   ],
+   "coach": {
+    "tag": "拖图·IPv6 报头顺序",
+    "diag": "首刷把中间扩展报头顺序排乱了。RFC 8200 推荐顺序：基本报头 → 逐跳选项 → 目的选项 → 路由 → 分段 → 认证(AH) → ESP → 上层协议。",
+    "tip": "IPv6 报头顺口溜：基本 → 逐跳 → 目的 → 路由 → 分段 → 认证 → ESP。"
+   }
+  },
+  {
+   "id": 738,
+   "questionNumber": 382,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "IPv6是网络层协议的第二代标准协议，也被称为Ipng。以下关于它和IPv4比较的描述，正确的是哪些项?",
+   "contentEn": "IPv6 is the second-generation standard protocol at the network layer, also known as IP6. Which of the following descriptions comparing IPv6 and IPv4 are correct?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"IPv6地址长度比IPV4大得多，拥有的地址规模也更为庞大\"},{\"label\":\"B\",\"value\":\"IPv6和IPv4都支持通过地址自动配置方式使主机自动发现网络并获取IP地址\"},{\"label\":\"C\",\"value\":\"IPv6报文头的处理比IPv4更为复杂，但是增加了新的功能，扩展性更强\"},{\"label\":\"D\",\"value\":\"IPv4没有安全件设计，而IPv6中支持到的安全\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"IPv6 addresses are significantly longer than IPv4 addresses, resulting in a much larger address space.\"},{\"label\":\"B\",\"value\":\"Both IPv6 and IPv4 support automatic address configuration, enabling hosts to automatically discover networks and obtain IP addresses.\"},{\"label\":\"C\",\"value\":\"The processing of the IPv6 packet header is more complex than that of IPv4, but it introduces new features and offers greater scalability.\"},{\"label\":\"D\",\"value\":\"IPv4 lacks any security mechanisms, whereas IPv6 supports comprehensive security features.\"}]",
+   "answer": "AD",
+   "answerEn": null,
+   "explanationZh": "IPV4并不支持地址自动配置方式，<span style=\"color:rgb(226,80,65);font-size:18px;\"><strong>注意，这里的自动配置不是自动获取，和DHCP不同概念</strong></span><p>只有IPV6才支持自动配置，B选项是错误的</p><p><br></p><p><img src=\"https://up.zaixiankaoshi.com/2865604/question/ab3af484ddba11a708458e975b3d0a6d\"></p>",
+   "explanationEn": "IPv4 does not support automatic address configuration. Note that this \"automatic configuration\" does not refer to automatic acquisition; it is a distinct concept from DHCP. Only IPv6 supports automatic configuration, making option B incorrect.",
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B",
+    "A"
+   ],
+   "coach": {
+    "tag": "IPv6 SLAAC 辨析",
+    "diag": "首刷选了 B 漏了 D（与 #330 同源连错！）。IPv4 只能靠 DHCP 自动获取，【不支持无状态地址自动配置(SLAAC)】，仅 IPv6 内置 SLAAC + 原生安全(IPSec)。",
+    "tip": "区分两个词：自动获取=DHCP(v4/v6都有)；地址自动配置=SLAAC(仅IPv6有)。"
+   }
+  },
+  {
+   "id": 777,
+   "questionNumber": 421,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "JUDGE",
+   "contentZh": "某企业网络中，用户要求研发人员的流量需按照特定的转发路径进行数据转发，而非研发人员的流量则根据路由表进行转发。针对上述需求，可通过配置filter-policy实现。",
+   "contentEn": "In a corporate network, users require that traffic from R&amp;D personnel be forwarded along a specified path, while traffic from other users is routed according to the routing table. This requirement can be implemented by configuring a filter-policy.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "可通过配置PBR策略路由实现",
+   "explanationEn": "This can be achieved by configuring PBR policy routing.",
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "PBR vs 路由策略",
+    "diag": "首刷判对。按源用户/业务流量强行指定特定转发路径，属于【策略路由 PBR】；filter-policy 只能过滤控制面路由表，无法按源用户分流。",
+    "tip": "改路由表用 Route-Policy / filter-policy；按源/协议强指定转发路径用 PBR。"
+   }
+  },
+  {
+   "id": 808,
+   "questionNumber": 452,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "在网络中，每个路由器都有本地核心路由表和协议路由表。其中，本地核心路由表中的一条路由条目存在多个关键字段，主要包括以下哪些内容?",
+   "contentEn": "In a network, each router maintains a local core routing table and a protocol routing table. Among these, a routing entry in the local core routing table contains multiple key fields; which of the following are primarily included?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"学习此路由的入接口\"},{\"label\":\"B\",\"value\":\"此路由的目的地址\"},{\"label\":\"C\",\"value\":\"此路由的路由协议优先级\"},{\"label\":\"D\",\"value\":\"学习此路由的路由协议\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"The ingress interface for this route\"},{\"label\":\"B\",\"value\":\"The destination address of this route\"},{\"label\":\"C\",\"value\":\"The routing protocol priority of this route\"},{\"label\":\"D\",\"value\":\"Learn the routing protocol used for this route\"}]",
+   "answer": "BCD",
+   "answerEn": null,
+   "explanationZh": "A是路由转发的出接口<p><img src=\"https://up.zaixiankaoshi.com/2865604/question/069eb7ba20803e85a5d2fccd456087a4\"></p>",
+   "explanationEn": "A is the outgoing interface for routing forwarding.",
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "B",
+    "A"
+   ],
+   "coach": {
+    "tag": "路由表关键字段",
+    "diag": "首刷误选 A（入接口）且漏了 CD。路由表用来指导转发，记录的是【出接口(Interface)】，绝不是学习路由的入接口！",
+    "tip": "路由表 5 要素：目的/掩码、协议、Pre、Cost、下一跳 + 出接口（非入接口）。"
+   }
+  },
+  {
+   "id": 811,
+   "questionNumber": 455,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "路由协议是路由器之间维护路由表的规则，用于发现路由，生成路由表，并指导报文转发。其中，依据来源的不同，可将路由分为以下哪些类别?",
+   "contentEn": "A routing protocol is the set of rules used by routers to maintain routing tables, enabling route discovery, table generation, and packet forwarding guidance. Based on their origin, routes can be classified into the following categories:",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"静态路由\"},{\"label\":\"B\",\"value\":\"直连路由\"},{\"label\":\"C\",\"value\":\"外部路由\"},{\"label\":\"D\",\"value\":\"动态路由\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"Static routing\"},{\"label\":\"B\",\"value\":\"Direct connection route\"},{\"label\":\"C\",\"value\":\"External Routing\"},{\"label\":\"D\",\"value\":\"Dynamic Routing\"}]",
+   "answer": "ABD",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/143133297b8b1ee99af8f398e7f755d3\">",
+   "explanationEn": null,
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "coach": {
+    "tag": "多选·全选综合征",
+    "diag": "首刷全选 ABCD，多选了 C（外部路由）。路由按【来源】分类只有 3 类：直连路由、静态路由、动态路由（外部路由是 OSPF 等协议内部细分）。",
+    "tip": "路由按来源三分类：直连 + 静态 + 动态（无“外部路由”）。"
+   }
+  },
+  {
+   "id": 816,
+   "questionNumber": 460,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "MULTIPLE",
+   "contentZh": "以下哪些协议既支持网络配置管理又支持网络监控管理",
+   "contentEn": "Which of the following protocols support both network configuration management and network monitoring management?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"NETCONF\"},{\"label\":\"B\",\"value\":\"Telemetry\"},{\"label\":\"C\",\"value\":\"SNMP\"},{\"label\":\"D\",\"value\":\"LLDP\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"NETCONF\"},{\"label\":\"B\",\"value\":\"Telemetry\"},{\"label\":\"C\",\"value\":\"SNMP\"},{\"label\":\"D\",\"value\":\"LLDP\"}]",
+   "answer": "AC",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/5795b757ca1fe3aad82ea34184550689\">",
+   "explanationEn": null,
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A",
+    "B",
+    "C"
+   ],
+   "coach": {
+    "tag": "多选·Telemetry 定位",
+    "diag": "首刷多选了 B（Telemetry）。Telemetry 只负责主动高速【监控/数据采集】，不支持下发配置！既支持配置又支持监控的是 NETCONF + SNMP。",
+    "tip": "NETCONF/SNMP = 配置 + 监控；Telemetry = 纯监控推送；LLDP = 邻居发现。"
+   }
+  },
+  {
+   "id": 821,
+   "questionNumber": 465,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "JUDGE",
+   "contentZh": "某大型企业部署WLAN网络，要求减少广播域的同时，确保无线用户多次上线时可分配相同的VLAN和IP地址，则可以通过配置VLAN Pool的顺序分配算法实现。",
+   "contentEn": "For a large enterprise deploying a WLAN network that requires reducing the broadcast domain while ensuring wireless users can be assigned the same VLAN and IP address upon multiple logins, this can be achieved by configuring a sequential allocation algorithm for the VLAN Pool.",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"正确\"},{\"label\":\"B\",\"value\":\"错误\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/9906349fa3dcc0009d220ddb706a34c2\">",
+   "explanationEn": null,
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "VLAN Pool 算法",
+    "diag": "首刷判对（与 #363 同源连错！）。要求无线用户多次上线拿【相同 VLAN 和 IP】，必须用【Hash 分配】（按 MAC 哈希固定落点），顺序分配每次可能变！",
+    "tip": "同一用户固定同一 VLAN/IP → 必须 Hash 分配（非顺序分配）。"
+   }
+  },
+  {
+   "id": 834,
+   "questionNumber": 478,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "SINGLE",
+   "contentZh": "一台路由器的FIB表如下所示，当收到一个目的地址是10.9.1.2的报文时，会从以下哪一个接口转发该报文?<p><img src=\"https://up.zaixiankaoshi.com/2865604/question/9d4a42001ba3ae6b08010c0042696b88\"></p>",
+   "contentEn": "<p>The FIB table of a router is shown below. When receiving a packet with destination address 10.9.1.2, which interface will it forward the packet through?</p><p><img src=\"https://cdn.yijiaoke.com/202606/be5ac0e2bb4c46d7b5e5b593d368a627.png\" alt=\"55936f97fbf6dd6a3b340d3d89840dbc_9d4a42001ba3ae6b08010c0042696b88.png\" data-href=\"https://cdn.yijiaoke.com/202606/be5ac0e2bb4c46d7b5e5b593d368a627.png\" width=\"\" height=\"\" style=\"\"/></p>",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"GigabitEthernet3/0/0\"},{\"label\":\"B\",\"value\":\"GigabitEthernet2/0/0\"},{\"label\":\"C\",\"value\":\"GigabitEthernet1/0/0\"},{\"label\":\"D\",\"value\":\"GigabitEthernet4/0/0\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"GigabitEthernet3/0/0\"},{\"label\":\"B\",\"value\":\"GigabitEthernet2/0/0\"},{\"label\":\"C\",\"value\":\"GigabitEthernet1/0/0\"},{\"label\":\"D\",\"value\":\"GigabitEthernet4/0/0\"}]",
+   "answer": "B",
+   "answerEn": null,
+   "explanationZh": "根据最长匹配原则，会从GE2/0/0接口转发出去",
+   "explanationEn": "According to the longest match principle, the traffic is forwarded through the GE2/0/0 interface.",
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "A"
+   ],
+   "coach": {
+    "tag": "FIB 最长匹配",
+    "diag": "首刷选了 A（GE3/0/0）。查表匹配 10.9.1.2 时，严格逐位比对前缀并选【掩码最长】的有效表项（GE2/0/0），切忌看快漏位！",
+    "tip": "FIB 读图题先用手指把所有能命中目标 IP 的表项圈出来，再比掩码长度。"
+   }
+  },
+  {
+   "id": 836,
+   "questionNumber": 480,
+   "isCase": false,
+   "caseId": null,
+   "caseContentZh": null,
+   "caseContentEn": null,
+   "type": "SINGLE",
+   "contentZh": "某台路由器使用高级ACL过滤数据，其配置命令如下所示。那么以下关于该配置的描述，错误的是哪一项?<p>[Huawei] acl 3001</p><p>[Huawei-acl-adv-3001] rule permit icmp source 192.168.1.3 0 destination 192. 168.2.0 0.0.0.255</p>",
+   "contentEn": "A router uses an advanced ACL to filter data, with the following configuration command: [Huawei] acl 3001[Huawei-acl-adv-3001] rule permit icmp source 192.168.1.3 0 destination 192.168.2.0 0.0.0.255 Which of the following descriptions about this configuration is incorrect?",
+   "optionsZh": "[{\"label\":\"A\",\"value\":\"该ACL允许主机192.168.1.3去往192.168.2.0/24网段的IP报文通过\"},{\"label\":\"B\",\"value\":\"该ACL允许主机192.168.1.3去往192.168.2.200主机的ICMP报文通过\"},{\"label\":\"C\",\"value\":\"该ACL不允许主机192.168.1.2去往192.168.2.0/24网段的ICMP报文通过\"},{\"label\":\"D\",\"value\":\"该ACL为数字型ACL，编号为3001\"}]",
+   "optionsEn": "[{\"label\":\"A\",\"value\":\"This ACL allows IP packets from host 192.168.1.3 destined for the 192.168.2.0/24 network segment to pass through.\"},{\"label\":\"B\",\"value\":\"This ACL allows ICMP messages from host 192.168.1.3 to host 192.168.2.200 to pass through.\"},{\"label\":\"C\",\"value\":\"This ACL prevents Host 192.168.1.2 from sending ICMP messages to the 192.168.2.0/24 network segment.\"},{\"label\":\"D\",\"value\":\"This ACL is a digital ACL with the number 3001.\"}]",
+   "answer": "A",
+   "answerEn": null,
+   "explanationZh": "<img src=\"https://up.zaixiankaoshi.com/2865604/question/8b6a19f694e4270eba87d48198a525c6\">",
+   "explanationEn": null,
+   "topicId": "sec_route_other",
+   "topicName": "安全/路由/综合",
+   "firstStatus": "WRONG",
+   "firstPicked": [
+    "C"
+   ],
+   "coach": {
+    "tag": "审题反转+ACL 协议",
+    "diag": "首刷选 C。题目问【错误的】！命令写的是 `rule permit icmp`——只允许【ICMP】报文，选项 A 写成允许所有“IP 报文”范围扩大了，故 A 错！",
+    "tip": "看清 ACL 协议关键字：permit icmp ≠ permit ip！"
+   },
+   "reverseStem": true
+  }
+ ]
+}
