@@ -1,3 +1,8 @@
 node_modules/
 .DS_Store
 *.zip
+data/_original/
+hcip-记录-*.json
+.env
+.env.*
+*.log

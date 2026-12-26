@@ -100,6 +100,8 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://127.0.0.1");
     let p = decodeURIComponent(url.pathname);
+    // 手机服务由用户手动关闭，不需要桌面端的标签页连接。
+    if (p === "/__session") return res.writeHead(204).end();
     if (p === "/__mobile") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" });
       res.end(renderMobileGuide(activePort));

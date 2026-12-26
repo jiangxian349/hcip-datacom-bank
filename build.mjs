@@ -94,6 +94,8 @@ for (const f of files) {
     };
     if (q.topicId) item.topicId = q.topicId;
     if (q.topicName) item.topicName = q.topicName;
+    if (Number.isInteger(q.sourceNumber) && q.sourceNumber > 0) item.sourceNumber = q.sourceNumber;
+    if (q.type === "FILL_BLANK" && Array.isArray(q.fillAliases)) item.fillAliases = q.fillAliases;
     if (q.reverseStem) item.reverseStem = true;
     if (q.firstStatus) item.firstStatus = q.firstStatus;
     if (q.firstPicked !== undefined) item.firstPicked = q.firstPicked;
@@ -111,6 +113,7 @@ for (const f of files) {
     questions: qs,
   };
   if (Array.isArray(j.topics) && j.topics.length) sub.topics = j.topics;
+  if (j.topicLabel) sub.topicLabel = j.topicLabel;
   if (typeof j.sortOrder === "number") sub.sortOrder = j.sortOrder;
   subjects.push(sub);
 }

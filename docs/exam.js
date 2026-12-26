@@ -5,18 +5,14 @@
   var KEY = "hcip3.exam";
   var timer = null;
   var examAutoTimer = null;
+  var pendingReminder = "";
   var cfg = { count: null, minutes: null, types: null, shuffle: null };
   var examDragSel = { left: null, slot: null };
-  var examVisitId = 1;
-  var examPermCache = { qid: null, visitId: 0, shuffle: null, perm: null };
-  var examLastPerm = {};
-  var examDragOrderCache = { qid: null, visitId: 0, shuffle: null, order: null };
-  var examLastDragOrder = {};
-
+  var icon = U.icon;
   var AUTO_TYPES = ["SINGLE", "MULTIPLE", "JUDGE", "FILL_BLANK", "DRAG"];
 
   function subjectById(id) {
-    return (App.bank.subjects || []).filter(function (s) { return s.id === id; })[0];
+    return App.bank.subjects.find(function (s) { return s.id === id; });
   }
   function examQuestions(ex) {
     var s = subjectById(ex.sid);
@@ -25,8 +21,48 @@
     s.questions.forEach(function (q) { map[q.id] = q; });
     return ex.ids.map(function (id) { return map[id]; }).filter(Boolean);
   }
-  function saveExam(ex) { try { localStorage.setItem(KEY, JSON.stringify(ex)); } catch (e) {} }
-  function loadExam() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
+  var memoryOnly = false;
+  function samePaper(a, b) {
+    return a === b || !!(a && b && a.sid === b.sid && a.startedAt === b.startedAt && a.ids.join(",") === b.ids.join(","));
+  }
+  function stopStaleExam() {
+    clearExamAuto();
+    clearInterval(timer);
+    var dialog = document.querySelector(".exam-confirm[open]");
+    if (dialog) dialog.close("cancel");
+    App.exam = null;
+    document.body.classList.remove("drawer-open");
+    App.setView("examConfig");
+    U.toast("其他页面已结束或更换这场考试");
+  }
+  // 多页共用同一份试卷，只写入本页改动的答案或标记，翻页不覆盖其他页的作答。
+  function syncExam(ex, field, id) {
+    if (memoryOnly) return true;
+    var latest = loadExam();
+    if (!samePaper(ex, latest)) { stopStaleExam(); return false; }
+    latest.marks = latest.marks || {};
+    if (field) {
+      if (ex[field][id]) latest[field][id] = ex[field][id];
+      else delete latest[field][id];
+    }
+    ex.answers = latest.answers;
+    ex.marks = latest.marks;
+    return true;
+  }
+  function saveExam(ex, field, id) {
+    // 快速作答、翻页也不能越过考试截止时间。
+    if (field !== "new" && remaining(ex) === 0) { refreshClock(); return false; }
+    if (field !== "new" && !syncExam(ex, field, id)) return false;
+    try { localStorage.setItem(KEY, JSON.stringify(ex)); memoryOnly = false; }
+    catch (e) { memoryOnly = true; U.toast("浏览器未能保存考试，请先不要关闭页面"); }
+    return true;
+  }
+  function loadExam() {
+    try {
+      var ex = JSON.parse(localStorage.getItem(KEY) || "null");
+      return ex && Array.isArray(ex.ids) && ex.ids.length && ex.answers ? ex : null;
+    } catch (e) { return null; }
+  }
   function clearExam() { try { localStorage.removeItem(KEY); } catch (e) {} }
   function clearExamAuto() {
     if (examAutoTimer) { clearTimeout(examAutoTimer); examAutoTimer = null; }
@@ -40,106 +76,154 @@
     }
     return cfg;
   }
-  App._syncExamDefaults = function () {
-    cfg.count = App.settings.examCount;
-    cfg.minutes = App.settings.examMinutes;
+  App._syncExamDefaults = function (key) {
+    if (key === "examCount") cfg.count = App.settings.examCount;
+    if (key === "examMinutes") cfg.minutes = App.settings.examMinutes;
   };
   function remaining(ex) {
     if (!ex.minutes) return null;
-    return Math.round((ex.endsAt - Date.now()) / 1000);
+    return Math.max(0, Math.ceil((ex.endsAt - Date.now()) / 1000));
   }
-  function usedSec(ex) { return Math.round((Date.now() - ex.startedAt) / 1000); }
+  function usedSec(ex) {
+    var end = ex.minutes ? Math.min(ex.endsAt, Date.now()) : Date.now();
+    return Math.max(0, Math.round((end - ex.startedAt) / 1000));
+  }
 
+  // 同一张卷中按科目、开考时间和原题 ID 固定选项。存档始终使用原标签。
+  function examOrder(ex, q, count, start) {
+    var order = Array.from({ length: count }, function (_, i) { return i + start; });
+    if (!ex.shuffle || count < 2 || q.type === "JUDGE") return order;
+    var seed = U.hashStr([ex.sid, ex.startedAt, q.id].join("/"));
+    return U.shuffle(order, seed || 1);
+  }
   function examPermFor(ex, q) {
-    var n = q.options.length, arr = [];
-    for (var i = 0; i < n; i++) arr.push(i);
-    if (!ex.shuffle || n < 2 || q.type === "JUDGE") return arr;
-    if (examPermCache.qid === q.id && examPermCache.visitId === examVisitId && examPermCache.shuffle === true && examPermCache.perm && examPermCache.perm.length === n) {
-      return examPermCache.perm;
-    }
-    var out = U.randomPerm(n, examLastPerm[q.id] || null);
-    examPermCache = { qid: q.id, visitId: examVisitId, shuffle: true, perm: out };
-    examLastPerm[q.id] = out;
-    return out;
+    return examOrder(ex, q, q.options.length, 0);
   }
   function examDragOrderFor(ex, q) {
-    var L = q && q.dragLayout && q.dragLayout.left ? q.dragLayout.left.length : 0;
-    var base = [];
-    for (var i = 1; i <= L; i++) base.push(i);
-    if (!ex.shuffle || L < 2) return base;
-    if (examDragOrderCache.qid === q.id && examDragOrderCache.visitId === examVisitId && examDragOrderCache.shuffle === true && examDragOrderCache.order && examDragOrderCache.order.length === L) {
-      return examDragOrderCache.order;
-    }
-    var prev = examLastDragOrder[q.id] || null;
-    var perm0 = U.randomPerm(L, prev ? prev.map(function (x) { return x - 1; }) : null);
-    var order = perm0.map(function (x) { return x + 1; });
-    examDragOrderCache = { qid: q.id, visitId: examVisitId, shuffle: true, order: order };
-    examLastDragOrder[q.id] = order;
-    return order;
+    return examOrder(ex, q, q.dragLayout ? q.dragLayout.left.length : 0, 1);
+  }
+
+  function confirmExam(title, message, confirmLabel, action) {
+    var dialog = document.createElement("dialog");
+    dialog.className = "exam-confirm";
+    dialog.setAttribute("aria-labelledby", "examConfirmTitle");
+    dialog.setAttribute("aria-describedby", "examConfirmMessage");
+    dialog.innerHTML = '<form method="dialog">'
+      + '<h2 id="examConfirmTitle">' + U.esc(title) + '</h2><p id="examConfirmMessage">' + U.esc(message) + '</p>'
+      + '<div><button value="cancel" class="btn" autofocus>取消</button>'
+      + '<button value="ok" data-act="examConfirm" class="btn filled">' + U.esc(confirmLabel) + '</button></div></form>';
+    dialog.addEventListener("keydown", function (e) { e.stopPropagation(); });
+    dialog.addEventListener("click", function (e) { e.stopPropagation(); });
+    dialog.addEventListener("close", function () {
+      dialog.remove();
+      if (dialog.returnValue === "ok") action();
+    }, { once: true });
+    document.body.appendChild(dialog);
+    dialog.showModal();
   }
 
   /* ============ 配置 ============ */
+  function examPool(c) {
+    return App.subject.questions.filter(function (q) { return c.types.indexOf(q.type) >= 0; });
+  }
+  function paperSummary(c, poolSize) {
+    return "本卷 " + Math.min(c.count, poolSize) + " 题 · " + (c.minutes ? c.minutes + " 分钟" : "不限时");
+  }
+  function currentResult() {
+    var result = App.examResult;
+    if (!result || result.sid !== App.subject.id) return null;
+    return U.cur().exams.some(function (item) { return item.ts === result.ts; }) ? result : null;
+  }
+  function historyHTML(history) {
+    var result = currentResult();
+    var rows = history.slice(0, 6).map(function (exam) {
+      var date = new Date(exam.ts);
+      var timestamp = (date.getMonth() + 1) + " 月 " + date.getDate() + " 日"
+        + " " + String(date.getHours()).padStart(2, "0") + ":" + String(date.getMinutes()).padStart(2, "0");
+      return '<li><span>' + timestamp + '</span><span>' + Number(exam.score) + ' / ' + Number(exam.total)
+        + '</span><b>' + Number(exam.rate) + '%</b></li>';
+    }).join("");
+    return '<section class="exam-history"><h3>最近考试</h3>'
+      + (rows ? '<ol>' + rows + '</ol>' : '<p>暂无考试记录</p>')
+      + (result ? '<button class="btn" data-act="examReview">查看本次成绩' + icon("arrowRight") + '</button>' : '')
+      + '</section>';
+  }
+  function resumeHTML(ex) {
+    if (!ex) return "";
+    var sub = subjectById(ex.sid);
+    var expired = remaining(ex) === 0;
+    var time = expired ? "已到时" : ex.minutes ? "剩余 " + U.fmtSec(remaining(ex)) : "不限时";
+    return '<section class="exam-resume"><div><h3>' + U.esc(sub ? sub.name : ex.sid) + (expired ? ' · 已到时' : ' · 未交卷')
+      + '</h3><p>已答 ' + Object.keys(ex.answers).length + ' / ' + ex.ids.length
+      + ' 题 · <span id="resumeTime">' + (expired ? "可查看已保存的作答成绩" : time) + '</span></p></div><div class="exam-actions">'
+      + '<button class="btn" data-act="examDiscard">放弃考试</button>'
+      + '<button class="btn filled" data-act="examResume">' + icon("play") + (expired ? "查看成绩" : "继续考试") + '</button></div></section>';
+  }
+  function watchPending(ex) {
+    clearInterval(timer);
+    if (!ex || !remaining(ex)) return;
+    timer = setInterval(function () {
+      var time = document.getElementById("resumeTime");
+      if (!time) { clearInterval(timer); return; }
+      var seconds = remaining(ex);
+      if (seconds) time.textContent = "剩余 " + U.fmtSec(seconds);
+      else {
+        clearInterval(timer);
+        time.closest(".exam-resume").outerHTML = resumeHTML(ex);
+      }
+    }, 1000);
+  }
+  function startButton(pending) {
+    return '<button class="btn start ' + (pending ? 'outline' : 'filled') + '" data-act="examStart">'
+      + (pending ? '开始新考试' : '开始考试') + icon("arrowRight") + '</button>';
+  }
   App.Views.examConfig = {
     render: function () {
       clearExamAuto();
-      var c = cfgState();
       var pending = loadExam();
-      if (pending && pending.minutes && pending.endsAt && pending.endsAt <= Date.now()) {
-        clearExam();
-        pending = null;
-      }
-      var s = U.cur();
-      var availTypes = AUTO_TYPES.filter(function (t) {
-        return App.subject.questions.some(function (q) { return q.type === t; });
-      });
-      if (availTypes.length && !availTypes.some(function (t) { return c.types.indexOf(t) >= 0; })) {
-        c.types = AUTO_TYPES.slice();
-      }
-      var showTypes = availTypes.length ? availTypes : AUTO_TYPES;
-      var chips = showTypes.map(function (t) {
-        return '<button data-etype="' + t + '" class="' + (c.types.indexOf(t) >= 0 ? "on" : "") + '">' + U.TYPES[t] + "</button>";
+      var toast = document.getElementById("toast");
+      if (pendingReminder && toast.textContent === pendingReminder) toast.classList.remove("show");
+      pendingReminder = "";
+      watchPending(pending);
+      var c = cfgState();
+      var counts = {};
+      App.subject.questions.forEach(function (q) { counts[q.type] = (counts[q.type] || 0) + 1; });
+      var types = AUTO_TYPES.filter(function (t) { return counts[t]; });
+      if (!types.some(function (t) { return c.types.includes(t); })) c.types = AUTO_TYPES.slice();
+      var chips = types.map(function (t) {
+        var on = c.types.includes(t);
+        return '<button data-etype="' + t + '" aria-pressed="' + on + '" class="' + (on ? 'on' : '') + '">'
+          + icon("check") + U.TYPES[t] + '<span>' + counts[t] + '</span></button>';
       }).join("");
-      var pool = App.subject.questions.filter(function (q) { return c.types.indexOf(q.type) >= 0; }).length;
-      var hasCase = App.subject.questions.some(function (q) { return q.type === "CASE"; });
-      var noteTxt = hasCase
-        ? "客观题支持自动判分；案例题为主观口述题，请回到「练习」页背诵。"
-        : "全部 5 种题型（含配对题、多空填空题）均支持在线作答与自动判分。";
-
-      var history = "";
-      if (s.exams && s.exams.length) {
-        history = '<section class="panel" style="margin-top:14px"><h3>最近考试 <span>' + s.exams.length + ' 次</span></h3>' + s.exams.slice(0, 8).map(function (e) {
-          var d = new Date(e.ts);
-          var t = d.getMonth() + 1 + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-          return '<div class="minirow" style="font-size:12.5px;padding:3px 0"><span>' + t + " · " + e.total + "题</span><span>得分 <b>" + e.score + "</b>（" + e.rate + "%）</span></div>";
-        }).join("") + "</section>";
-      }
-
-      var pendingSub = pending ? subjectById(pending.sid) : null;
-      var resume = pending
-        ? '<div class="panel" style="margin-bottom:14px;border-color:var(--accent);background:var(--accent-soft)">'
-          + '<div style="font-size:13.5px">有一场未交卷的考试（<b>' + U.esc(pendingSub ? pendingSub.name : pending.sid) + "</b>）：<b>" + pending.ids.length + " 题</b>"
-          + (pending.minutes ? "，剩余 " + U.fmtSec(Math.max(0, remaining(pending))) : "，不限时") + "</div>"
-          + '<div class="btnrow" style="margin-top:8px"><button data-act="examResume" class="on">继续考试</button><button data-act="examDiscard">放弃这场</button></div></div>'
-        : "";
-
-      return '<div class="config">' + resume
-        + '<div class="card">'
-        + "<h2>模拟考试</h2>"
-        + '<p class="sub">' + U.esc(App.subject.name) + " · 共 " + App.subject.questions.length + " 题；当前题型可选 " + pool + " 题。交卷后自动判分，错题自动进错题本。</p>"
-        + '<div class="field"><label>抽题数量</label><div class="ctl"><input type="number" id="cfgCount" min="1" max="999" step="5" value="' + c.count + '"><span class="unit">题</span></div></div>'
-        + '<div class="field"><label>考试时长</label><div class="ctl"><input type="number" id="cfgMinutes" min="0" max="600" step="5" value="' + c.minutes + '"><span class="unit">分钟（0 = 不限时）</span></div></div>'
-        + '<div class="field"><label>题型</label><div class="ctl"><div class="btnrow" id="cfgTypes">' + chips + "</div></div></div>"
-        + '<div class="field"><label>选项乱序</label><div class="ctl"><button class="switch ' + (c.shuffle ? "on" : "") + '" data-toggle="examShuffle"></button><span class="unit">考试内每题单独乱序</span></div></div>'
-        + '<div class="field"><label>说明</label><div class="ctl"><span class="unit">' + noteTxt + "</span></div></div>"
-        + '<button class="start" data-act="examStart">开始考试</button>'
-        + "</div>" + history + "</div>";
+      var poolSize = examPool(c).length;
+      var capped = Math.min(poolSize, c.count);
+      return '<div class="config exam-config">' + resumeHTML(pending)
+        + '<div class="exam-setup"><section class="card exam-setup-main">'
+        + '<header><h2>组卷设置</h2><p>' + U.esc(App.subject.name) + ' · 共 ' + App.subject.questions.length + ' 题</p></header>'
+        + '<div class="exam-types"><div class="exam-types-label"><h3>考试题型</h3>'
+        + '<span>可选 ' + poolSize + ' 题</span></div>'
+        + '<div id="cfgTypes" role="group" aria-label="考试题型，可多选">' + chips + '</div></div>'
+        + '<div class="exam-fields"><div><label for="cfgCount">抽题数量</label>'
+        + '<div><input type="number" id="cfgCount" min="1" max="' + poolSize + '" inputmode="numeric" value="' + capped + '"><span>题</span></div></div>'
+        + '<div><label for="cfgMinutes">考试时长</label>'
+        + '<div><input type="number" id="cfgMinutes" min="0" max="600" inputmode="numeric" value="' + c.minutes + '"><span>分钟</span></div></div></div>'
+        + '<div class="exam-shuffle"><div><h3>选项乱序</h3><p>每场只打乱一次，判断题保持原序。</p></div>'
+        + '<button class="switch ' + (c.shuffle ? 'on' : '') + '" data-toggle="examShuffle" role="switch" aria-checked="' + c.shuffle + '" aria-label="选项乱序"></button></div>'
+        + '<footer><span id="paperSummary">' + paperSummary(c, poolSize) + '</span>'
+        + startButton(pending) + '</footer>'
+        + '</section><aside class="card exam-side">'
+        + '<section class="exam-guide"><h3>考试说明</h3>'
+        + '<p>时长填 0 表示不限时。限时考试到点自动交卷，退出后继续计时。</p>'
+        + '<p>每题 1 分，部分答对不得分。作答自动保存，错题和未答题会加入错题本。</p>'
+        + (counts.CASE ? '<p>案例题请在「练习」中自评。</p>' : '')
+        + '</section>' + historyHTML(U.cur().exams) + '</aside></div></div>';
     }
   };
 
   /* ============ 考试中 ============ */
   function answerOf(ex, qid) { return ex.answers[qid] || null; }
 
-  function examCard(ex, q, idx, total) {
+  function examCard(ex, q, total) {
     var a = answerOf(ex, q.id);
     var picked = (a && a.picked) || [];
     var marks = ex.marks || {};
@@ -164,11 +248,12 @@
         opts = '<div class="fillmulti"><div class="fillmulti-grid">'
           + parts.map(function (_, i) {
             return '<div class="fillslot"><label for="examFill_' + i + '">空 ' + (i + 1) + "</label>"
-              + '<input id="examFill_' + i + '" class="exam-fill-inp" data-blank-idx="' + i + '" enterkeyhint="' + (i < parts.length - 1 ? "next" : "done") + '" placeholder="第 ' + (i + 1) + ' 空" value="' + U.esc(vals[i] || "") + '"></div>';
+              + '<input id="examFill_' + i + '" class="exam-fill-inp" data-blank-idx="' + i + '" enterkeyhint="' + (i < parts.length - 1 ? "next" : "done") + '" placeholder="第 ' + (i + 1) + ' 空"' + U.fillInputAttrs(q) + ' value="' + U.esc(vals[i] || "") + '"></div>';
           }).join("")
-          + '</div><div class="keyhint" style="text-align:left;margin-top:2px">输入自动保存，不需要提交</div></div>';
+          + '</div></div>';
       } else {
-        opts = '<div class="fillrow"><input id="examFill" class="exam-fill-inp" data-blank-idx="0" enterkeyhint="done" placeholder="填入答案（自动保存，不区分大小写/空格）" value="' + U.esc(vals[0] || "") + '"></div>';
+        var hint = q.fillAliases ? "输入答案（区分大小写）" : "输入答案（忽略大小写及空格）";
+        opts = '<div class="fillrow"><input id="examFill" class="exam-fill-inp" data-blank-idx="0" enterkeyhint="done" aria-label="' + hint + '" placeholder="' + hint + '"' + U.fillInputAttrs(q) + ' value="' + U.esc(vals[0] || "") + '"></div>';
       }
     } else {
       perm.forEach(function (oi, pos) {
@@ -176,8 +261,8 @@
         var label = U.LETTERS[pos];
         var sel = picked.indexOf(o.label) >= 0;
         var imgMatch = o.value.match(/<img[^>]+src="([^"]+)"/i);
-        var zoomBtn = imgMatch ? '<span class="zoom-chip" data-zoom-img="' + U.esc(imgMatch[1]) + '" title="放大图片">🔍</span>' : "";
-        opts += '<button class="opt' + (sel ? " sel" : "") + '" data-epick="' + U.esc(o.label) + '">'
+        var zoomBtn = imgMatch ? '<span class="zoom-chip" data-zoom-img="' + U.esc(imgMatch[1]) + '" title="放大图片">' + icon("zoomIn") + '</span>' : "";
+        opts += '<button class="opt' + (sel ? " sel" : "") + '" aria-pressed="' + sel + '" data-disp="' + label + '" data-epick="' + U.esc(o.label) + '">'
           + '<span class="k">' + label + '</span><span class="v">' + o.value + "</span>" + zoomBtn + "</button>";
       });
       if (q.type === "MULTIPLE") {
@@ -190,15 +275,15 @@
     }
 
     var fs = App.settings.fontSize || 0;
-    return '<div class="card" style="--fs:' + fs + 'px">'
+    return '<div class="card" data-qtype="' + q.type + '" style="--fs:' + fs + 'px">'
       + '<div class="card-head"><div class="meta">'
+      + '<span id="examProgress">第 ' + (ex.idx + 1) + ' / ' + total + ' 题</span>'
       + '<span class="pill">' + U.TYPES[q.type] + "</span>"
-      + '<span class="num">#' + (q.num || "") + "</span><span>第 " + (idx + 1) + " / " + total + " 题</span>"
-      + (marks[q.id] ? '<span class="pill gray">已标记</span>' : "")
-      + '<span class="pill gray" id="examAnsPill" style="' + (a ? "" : "display:none") + '">已作答</span>'
+      + '<span class="exam-source">' + U.esc(U.sourceLabel(q)) + "</span>"
+      + '<span id="examAnsPill" style="' + (a ? "" : "display:none") + '">已作答</span>'
       + "</div>"
       + '<div class="toolrow">'
-      + '<button data-act="examMark">' + (marks[q.id] ? "取消标记" : "标记") + "</button>"
+      + '<button data-act="examMark" class="' + (marks[q.id] ? 'on' : '') + '" aria-keyshortcuts="M" title="标记题目 (M)" aria-pressed="' + !!marks[q.id] + '">' + icon("flag") + (marks[q.id] ? "取消标记" : "标记") + "</button>"
       + "</div></div>"
       + '<div class="stem">' + (q.caseStem ? '<div class="casebox">' + q.caseStem + "</div>" : "") + U.stemForDisplay(q) + "</div>"
       + '<div class="options">' + opts + "</div>"
@@ -207,23 +292,26 @@
 
   function examRail(ex, qs) {
     var cells = qs.map(function (q, i) {
-      var a = answerOf(ex, q.id);
-      var cls = a ? "ok" : "";
+      var cls = answerOf(ex, q.id) ? "ok" : "";
       if ((ex.marks || {})[q.id]) cls += " mark";
       if (i === ex.idx) cls += " cur";
-      return '<button class="' + cls + '" data-exjump="' + i + '">' + (q.num || i + 1) + "</button>";
+      var label = "第 " + (i + 1) + " 题 · " + U.sourceLabel(q);
+      return '<button class="' + cls + '" data-exjump="' + i + '" title="' + U.esc(label)
+        + '" aria-label="' + U.esc(label) + '"' + (i === ex.idx ? ' aria-current="step"' : '') + '>' + (i + 1) + '</button>';
     }).join("");
     var answered = qs.filter(function (q) { return answerOf(ex, q.id); }).length;
     var marked = Object.keys(ex.marks || {}).length;
     return '<div class="drawer-mask" data-act="closeDrawer"></div>'
-      + '<aside class="rail"><div class="drawer-bar"><b>考试答题卡</b><button type="button" data-act="closeDrawer">完成 ✕</button></div>'
-      + '<section class="panel"><h3>答题卡 <span id="examAnsStat">' + answered + "/" + qs.length + " 已答</span></h3>"
-      + '<div class="pbar"><i id="examAnsBar" style="width:' + (qs.length ? (answered / qs.length) * 100 : 0) + '%"></i></div>'
-      + '<div class="minirow"><span>已标记 <b>' + marked + '</b></span><span>未答 <b id="examLeftStat">' + (qs.length - answered) + "</b></span></div>"
-      + '<div class="numbers" id="examNumbers" style="margin-top:9px">' + cells + "</div></section></aside>";
+      + '<aside class="exam-rail" aria-label="答题卡"><section class="panel">'
+      + '<h3>答题卡 <span id="examAnsStat">已答 ' + answered + ' / ' + qs.length + '</span>'
+      + '<button type="button" class="icon-btn" data-act="closeDrawer" aria-label="关闭答题卡">' + icon("close") + '</button></h3>'
+      + '<div class="exam-track" aria-hidden="true"><i id="examAnsBar" style="width:' + (answered / qs.length * 100) + '%"></i></div>'
+      + '<div class="exam-legend"><span>已标记 <b>' + marked + '</b></span>'
+      + '<span>未答 <b id="examLeftStat">' + (qs.length - answered) + '</b></span></div>'
+      + '<div class="numbers" id="examNumbers">' + cells + '</div></section></aside>';
   }
 
-  function patchExamAnswerIndicators(ex) {
+  function patchExamAnswerIndicators(ex, syncAll) {
     var qs = examQuestions(ex);
     var q = qs[ex.idx];
     if (!q) return;
@@ -232,13 +320,24 @@
     if (pill) pill.style.display = has ? "" : "none";
     var answered = qs.filter(function (x) { return answerOf(ex, x.id); }).length;
     var stat = document.getElementById("examAnsStat");
-    if (stat) stat.textContent = answered + "/" + qs.length + " 已答";
+    if (stat) stat.textContent = "已答 " + answered + " / " + qs.length;
     var bar = document.getElementById("examAnsBar");
     if (bar) bar.style.width = (qs.length ? (answered / qs.length) * 100 : 0) + "%";
     var left = document.getElementById("examLeftStat");
     if (left) left.textContent = String(qs.length - answered);
     var cell = document.querySelector('#examNumbers [data-exjump="' + ex.idx + '"]');
     if (cell) cell.classList.toggle("ok", has);
+    if (syncAll) {
+      document.querySelector(".exam-legend b").textContent = Object.keys(ex.marks).length;
+      document.querySelectorAll("#examNumbers button").forEach(function (button, i) {
+        button.classList.toggle("ok", !!ex.answers[qs[i].id]);
+        button.classList.toggle("mark", !!ex.marks[qs[i].id]);
+      });
+      var mark = document.querySelector('[data-act="examMark"]');
+      mark.classList.toggle("on", !!ex.marks[q.id]);
+      mark.setAttribute("aria-pressed", !!ex.marks[q.id]);
+      mark.lastChild.textContent = ex.marks[q.id] ? "取消标记" : "标记";
+    }
   }
 
   function refreshExamDragBoard(ex, q) {
@@ -279,7 +378,7 @@
       var pairs = U.dragMapToPicked(map);
       if (pairs.length) ex.answers[q.id] = { picked: pairs };
       else delete ex.answers[q.id];
-      saveExam(ex);
+      if (!saveExam(ex, "answers", q.id)) return;
       refreshExamDragBoard(ex, q);
     },
     getSel: function () { return examDragSel; },
@@ -290,6 +389,54 @@
     }
   };
 
+  function timeClass(rem) {
+    return "time" + (rem === null ? "" : rem < 60 ? " danger" : rem < 300 ? " warn" : "");
+  }
+  function refreshClock() {
+    var clock = document.getElementById("examClock");
+    var ex = App.exam;
+    if (!clock || App.view !== "examRun" || !ex) {
+      clearInterval(timer);
+      timer = null;
+      return;
+    }
+    var rem = remaining(ex);
+    clock.textContent = U.fmtSec(rem === null ? usedSec(ex) : rem);
+    clock.className = timeClass(rem);
+    if (rem === 0) {
+      var dialog = document.querySelector(".exam-confirm");
+      if (dialog) dialog.close("cancel");
+      U.toast("时间到，已自动交卷");
+      submitExam(true);
+    }
+  }
+
+  function examToolbar(ex, qs) {
+    var rem = remaining(ex);
+    var subject = subjectById(ex.sid);
+    var name = U.esc(subject ? subject.name : ex.sid);
+    var label = name.replace(/^HCIP[- ]Datacom\s*/i, "").trim() || name;
+    var timeLabel = ex.minutes ? "剩余时间" : "已用时间";
+    var last = ex.idx === qs.length - 1;
+    return '<header class="exambar" aria-label="模拟考试">'
+      + '<button class="btn exam-exit" data-act="examExit" title="保存并退出" aria-label="保存并退出">'
+      + icon("arrowLeft") + '<span>保存并退出</span></button>'
+      + '<h1 title="' + name + '">' + label + '</h1>'
+      + '<div class="exam-clock" title="' + timeLabel + '">' + icon("timer")
+      + '<span class="exam-time-label">' + timeLabel + '</span>'
+      + '<span class="' + timeClass(rem) + '" id="examClock" role="timer" aria-label="' + timeLabel + '">' + U.fmtSec(rem === null ? usedSec(ex) : rem) + '</span></div>'
+      + '<button data-act="examSubmit" class="btn submit ' + (last ? 'filled' : 'tonal') + '">交卷</button>'
+      + '<button class="icon-btn" data-act="settings" aria-label="设置" title="设置" aria-haspopup="dialog">' + icon("settings") + '</button></header>';
+  }
+  function locateExamQuestion(focus) {
+    var grid = document.getElementById("examNumbers");
+    var current = grid && grid.querySelector(".cur");
+    if (!current) return;
+    if (grid.scrollHeight > grid.clientHeight) {
+      grid.scrollTop = current.offsetTop - (grid.clientHeight - current.offsetHeight) / 2;
+    }
+    if (focus) current.focus({ preventScroll: true });
+  }
   App.Views.examRun = {
     render: function () {
       var ex = App.exam;
@@ -297,186 +444,234 @@
       var qs = examQuestions(ex);
       if (ex.idx >= qs.length) ex.idx = 0;
       var q = qs[ex.idx];
-      if (!q) return '<div class="card"><div class="empty">题目丢失</div></div>';
-      var rem = remaining(ex);
-      var timeTxt = rem === null ? U.fmtSec(usedSec(ex)) : U.fmtSec(rem);
-      var cls = rem === null ? "" : (rem < 60 ? " danger" : rem < 300 ? " warn" : "");
-      var pct = ex.minutes ? Math.max(0, Math.min(100, (rem / (ex.minutes * 60)) * 100)) : 100;
-
-      return '<div class="exambar"><span>模拟考试</span>'
-        + '<span class="time' + cls + '" id="examClock">' + timeTxt + "</span>"
-        + '<span style="opacity:.72;font-size:12px">' + (ex.minutes ? "剩余" : "已用时") + "</span>"
-        + '<span class="bar"><i id="examBar" style="width:' + pct + '%"></i></span>'
-        + '<span style="opacity:.72;font-size:12px" id="examProgress">' + (ex.idx + 1) + " / " + qs.length + "</span>"
-        + '<button data-act="examSubmit" class="submit">交卷</button></div>'
-        + '<div class="grid2 rev">'
-        + '<div>' + examCard(ex, q, ex.idx, qs.length)
-        + '<div class="actionbar">'
-        + '<button data-act="examPrev">← 上一题</button>'
-        + '<button type="button" class="mob-drawer-btn" data-act="openDrawer">☰ 答题卡 ' + (ex.idx + 1) + "/" + qs.length + "</button>"
-        + '<span class="pos">' + (ex.idx + 1) + " / " + qs.length + "</span>"
-        + '<span class="spacer"></span>'
-        + '<button data-act="examMark">' + ((ex.marks || {})[q.id] ? "取消标记" : "标记") + "</button>"
-        + '<button class="primary" data-act="examNext">下一题 →</button>'
-        + "</div>"
-        + '<div class="keyhint">'
-        + (q.type === "FILL_BLANK"
-          ? "<kbd>Tab</kbd> 聚焦 / 下一空 · <kbd>Esc</kbd> 退出输入 · <kbd>←</kbd><kbd>→</kbd> 翻页 · <kbd>M</kbd> 标记"
-          : "<kbd>A</kbd>–<kbd>F</kbd> 选项 · <kbd>←</kbd><kbd>→</kbd> 翻页 · <kbd>M</kbd> 标记 · <kbd>Enter</kbd> 下一题")
-        + "</div>"
-        + "</div>" + examRail(ex, qs) + "</div>";
+      if (!q) return '<div class="card"><div class="empty">题目已变更，请重新组卷。</div></div>';
+      return '<div class="exam-run">' + examToolbar(ex, qs)
+        + '<div class="exam-layout"><div class="exam-main">' + examCard(ex, q, qs.length)
+        + '<nav class="actionbar" aria-label="试卷翻页">'
+        + '<button class="btn tonal" data-act="examPrev" aria-keyshortcuts="ArrowLeft"' + (ex.idx === 0 ? ' disabled' : '') + '>' + icon("arrowLeft") + '上一题</button>'
+        + '<button type="button" class="btn mob-drawer-btn" data-act="openDrawer" aria-controls="examNumbers">' + icon("grid") + '答题卡</button>'
+        + '<button class="btn filled primary" data-act="examNext" aria-keyshortcuts="ArrowRight Enter"' + (ex.idx === qs.length - 1 ? ' disabled' : '') + '>下一题' + icon("arrowRight") + '</button></nav>'
+        + '</div>' + examRail(ex, qs) + '</div></div>';
     },
     after: function () {
-      if (timer) { clearInterval(timer); timer = null; }
-      var ex = App.exam;
-      if (!ex) return;
-      timer = setInterval(function () {
-        var clock = document.getElementById("examClock");
-        var bar = document.getElementById("examBar");
-        if (!clock) { clearInterval(timer); timer = null; return; }
-        var rem = remaining(ex);
-        if (rem === null) { clock.textContent = U.fmtSec(usedSec(ex)); return; }
-        if (rem <= 0) {
-          clock.textContent = "00:00";
-          clearInterval(timer);
-          timer = null;
-          U.toast("时间到，自动交卷");
-          submitExam(true);
-          return;
-        }
-        clock.textContent = U.fmtSec(rem);
-        clock.className = "time" + (rem < 60 ? " danger" : rem < 300 ? " warn" : "");
-        if (bar && ex.minutes) bar.style.width = Math.max(0, Math.min(100, (rem / (ex.minutes * 60)) * 100)) + "%";
-      }, 1000);
+      clearInterval(timer);
+      if (!App.exam) return;
+      timer = setInterval(refreshClock, 1000);
+      locateExamQuestion(false);
     }
   };
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && App.view === "examRun") refreshClock();
+  });
+  window.addEventListener("storage", function (e) {
+    if ((e.key && e.key !== KEY) || !App.subject) return;
+    if (App.view === "examConfig") {
+      var pending = loadExam();
+      var resume = document.querySelector(".exam-resume");
+      if (resume) resume.outerHTML = resumeHTML(pending);
+      else document.querySelector(".exam-config").insertAdjacentHTML("afterbegin", resumeHTML(pending));
+      var start = document.querySelector('.exam-config [data-act="examStart"]');
+      if (!!pending !== start.classList.contains("outline")) start.outerHTML = startButton(pending);
+      document.querySelector(".exam-history").outerHTML = historyHTML(U.cur().exams);
+      watchPending(pending);
+    }
+    var ex = App.exam;
+    if (App.view !== "examRun" || !ex) return;
+    var qid = ex.ids[ex.idx];
+    var before = JSON.stringify(ex.answers[qid]);
+    if (!syncExam(ex)) return;
+    // 保留本页题号和正在输入的内容，其他题发生变化时只更新答题卡。
+    if (before !== JSON.stringify(ex.answers[qid]) && !document.querySelector(".exam-fill-inp:focus")) App.render();
+    else patchExamAnswerIndicators(ex, true);
+  });
 
   /* ============ 结果 ============ */
   function reviewBodyHTML(x) {
     var q = x.q;
+    var stem = '<div class="qtext">' + U.stemForDisplay(q) + '</div>';
     if (q.type === "DRAG") {
-      return '<div class="qtext">' + U.stemForDisplay(q) + "</div>"
-        + '<div style="margin-top:8px">' + U.renderDragAnswerBoard(q, x.pickedArr, { shuffle: false }) + "</div>";
+      return stem + U.renderDragAnswerBoard(q, x.pickedArr, { shuffle: true, leftOrder: x.order });
     }
-    if (q.type === "FILL_BLANK") {
-      return '<div class="qtext">' + q.stem + "</div>";
-    }
+    if (q.type === "FILL_BLANK") return stem;
     var rightSet = U.answerLetters(q.answer);
-    var optsHTML = '<div class="review-opts">' + q.options.map(function (o) {
-      var isRight = rightSet.indexOf(o.label) >= 0;
-      var isMine = x.pickedArr.indexOf(o.label) >= 0;
-      var cls = "review-opt" + (isRight ? " ok" : (isMine ? " no" : ""));
-      return '<div class="' + cls + '"><b>' + U.esc(o.label) + "</b><span>" + o.value + "</span></div>";
-    }).join("") + "</div>";
-    return '<div class="qtext">' + q.stem + "</div>" + optsHTML;
+    return stem + '<div class="review-opts">' + x.order.map(function (oi, i) {
+      var o = q.options[oi];
+      var isRight = rightSet.includes(o.label);
+      var isMine = x.pickedArr.includes(o.label);
+      return '<div class="review-opt' + (isRight ? ' ok' : isMine ? ' no' : '') + '"><b>' + U.LETTERS[i] + '</b><span>' + o.value + '</span>'
+        + (isMine ? '<small>已选</small>' : '') + (isRight ? icon("check") : isMine ? icon("close") : '') + '</div>';
+    }).join("") + '</div>';
   }
-
+  function reviewDetail(x) {
+    var original = x.q.sourceNumber && x.right !== x.q.answer ? U.answerLetters(x.q.answer).join("、") : "";
+    var html = '<article class="review"><header><span class="pill">第 ' + x.position + ' 题</span>'
+      + '<span>' + U.TYPES[x.q.type] + ' · ' + U.esc(U.sourceLabel(x.q)) + '</span>'
+      + (x.blank ? '<span class="mine blank">未作答</span>' : '<span class="mine">你的答案 ' + U.esc(x.mine || "（空）") + '</span>')
+      + '<span class="right">正确答案 ' + U.esc(x.right) + '</span>'
+      + (original ? '<small class="orig-tag">原卷答案 ' + U.esc(original) + '</small>' : '') + '</header>'
+      + (x.q.caseStem ? '<div class="casebox">' + x.q.caseStem + '</div>' : '')
+      + reviewBodyHTML(x)
+      + (x.q.coach && U.coachHTML ? U.coachHTML(x.q) : "")
+      + (x.q.explanation ? '<div class="qtext qtext-expl"><b>解析</b>' + x.q.explanation + '</div>' : '')
+      + '</article>';
+    return html.replace(/<img\s/gi, '<img loading="lazy" ');
+  }
+  function resultByType(perType) {
+    return AUTO_TYPES.filter(function (t) { return perType[t]; }).map(function (t) {
+      var o = perType[t];
+      return '<div><span>' + U.TYPES[t] + '</span><span class="exam-track"><i style="width:' + (o.right / o.total * 100)
+        + '%"></i></span><b>' + o.right + ' / ' + o.total + '</b></div>';
+    }).join("");
+  }
+  // 重开成绩时，已经改对或主动重置的题不再列入重练。
+  function retryIds(result) {
+    var wrong = new Set(U.st(result.sid).wrong);
+    return result.review.filter(function (x) { return !x.correct && wrong.has(x.q.id); })
+      .map(function (x) { return x.q.id; });
+  }
   App.Views.examResult = {
     render: function () {
       var r = App.examResult;
       if (!r) return '<div class="card"><div class="empty">没有成绩</div></div>';
       var wrongList = r.review.filter(function (x) { return !x.correct; });
-      var rows = wrongList.length
-        ? wrongList.map(function (x) {
-            return '<div class="review"><header><span class="pill gray">#' + (x.q.num || "") + "</span><span>" + U.TYPES[x.q.type] + "</span>"
-              + (x.blank ? '<span class="mine" style="color:var(--muted)">未作答</span>' : '<span class="mine">你的答案：' + U.esc(x.mine || "（空）") + "</span>")
-              + '<span class="right">正确答案：' + U.esc(x.right) + "</span></header>"
-              + reviewBodyHTML(x)
-              + (x.q.coach && U.coachHTML ? U.coachHTML(x.q) : "")
-              + (x.q.explanation ? '<div class="qtext qtext-expl"><b>解析：</b>' + x.q.explanation + "</div>" : "")
-              + "</div>";
-          }).join("")
-        : '<div class="empty" style="padding:26px">全对，没有错题。</div>';
-
-      var perType = Object.keys(r.perType).map(function (t) {
-        var o = r.perType[t];
-        return '<div><i>' + U.TYPES[t] + "</i><b>" + o.right + "/" + o.total + "</b></div>";
-      }).join("");
-
-      return '<div class="config wide"><div class="card">'
-        + '<div class="result-head">'
-        + '<div class="score"><b>' + r.score + "</b><span>/ " + r.total + " 分</span></div>"
-        + '<div style="font-size:13.5px;color:var(--muted)">正确率 <b style="color:var(--ink)">' + r.rate + "%</b> · 用时 " + U.fmtSec(r.used) + " · " + U.esc(r.name) + "</div>"
-        + "</div>"
-        + '<div class="result-grid">'
-        + '<div><i>答对</i><b style="color:var(--ok)">' + r.right + "</b></div>"
-        + '<div><i>答错</i><b style="color:var(--bad)">' + r.wrong + "</b></div>"
-        + "<div><i>未答</i><b>" + r.blank + "</b></div>"
-        + "<div><i>平均每题</i><b>" + (Math.round((r.used / Math.max(1, r.total)) * 10) / 10) + "s</b></div>"
-        + perType
-        + "</div>"
-        + '<div class="btnrow" style="margin:6px 0 2px">'
-        + '<button data-act="examRetryWrong" class="on">重练本次错题（' + wrongList.length + "）</button>"
-        + '<button data-act="examAgain">再考一次</button>'
-        + '<button data-act="examBack">返回练习</button>'
-        + "</div>"
-        + "<hr>"
-        + '<h3 style="font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin:0 0 6px">错题回顾</h3>'
-        + rows
-        + "</div></div>";
+      var retryCount = retryIds(r).length;
+      var rows = wrongList.length ? wrongList.map(reviewDetail).join("")
+        : '<div class="exam-perfect panel">' + icon("check") + '全部答对，本次没有错题。</div>';
+      return '<div class="config wide exam-result" style="--fs:' + Number(App.settings.fontSize || 0) + 'px">'
+        + '<section class="card result-overview"><div class="result-head"><section class="exam-summary">'
+        + '<header><h2>考试成绩</h2><p>' + U.esc(r.name) + '</p></header>'
+        + '<div class="result-score"><div class="exam-ring" style="--rate:' + r.rate + '%"><div><b>' + r.rate + '%</b><span>正确率</span></div></div>'
+        + '<div><div class="score"><b>' + r.score + '</b><span> / ' + r.total + ' 分</span></div>'
+        + '<p>用时 ' + U.fmtSec(r.used) + ' · 平均每题 ' + (Math.round(r.used / Math.max(1, r.total) * 10) / 10) + ' 秒</p></div></div>'
+        + '<div class="result-grid"><span>答对 <b>' + r.right + '</b></span><span>答错 <b>' + r.wrong + '</b></span>'
+        + '<span>未答 <b>' + r.blank + '</b></span></div></section>'
+        + '<section class="exam-analysis"><h3>各题型得分</h3>' + resultByType(r.perType) + '</section></div>'
+        + '<div class="exam-actions">'
+        + (retryCount ? '<button data-act="examRetryWrong" class="btn filled">' + icon("refresh")
+          + (retryCount === wrongList.length ? '重练本次错题' : '重练剩余错题') + '（' + retryCount + '）</button>' : "")
+        + '<button data-act="examAgain" class="btn ' + (retryCount ? 'tonal' : 'filled') + '">' + icon("quiz") + '再考一次</button>'
+        + '<button data-act="examBack" class="btn">返回练习</button></div></section>'
+        + (wrongList.length ? '<section class="card review-list"><h3 class="review-title">错题回顾 <span>' + wrongList.length + ' 题</span></h3>' + rows + '</section>' : rows)
+        + '</div>';
     }
   };
 
   /* ============ 流程 ============ */
-  function startExam() {
+  function launchExam() {
     var c = cfgState();
-    var pool = App.subject.questions.filter(function (q) { return c.types.indexOf(q.type) >= 0; });
-    if (!pool.length) { U.toast("先至少选一个题型"); return; }
-    var count = Math.max(1, Math.min(Number(c.count) || 60, pool.length));
-    var picked = U.shuffle(pool, Date.now()).slice(0, count);
+    var pool = examPool(c);
+    if (!pool.length) { U.toast("请至少选择一种题型"); return; }
+    var count = Math.max(1, Math.min(c.count, pool.length));
+    var startedAt = Date.now();
+    var picked = U.shuffle(pool, startedAt).slice(0, count);
     var minutes = Math.max(0, Number(c.minutes) || 0);
     examDragSel = { left: null, slot: null };
-    examVisitId++;
     App.exam = {
       sid: App.subject.id,
       ids: picked.map(function (q) { return q.id; }),
       answers: {},
       marks: {},
       idx: 0,
-      startedAt: Date.now(),
-      endsAt: minutes ? Date.now() + minutes * 60000 : 0,
+      startedAt: startedAt,
+      endsAt: minutes ? startedAt + minutes * 60000 : 0,
       minutes: minutes,
       shuffle: !!c.shuffle
     };
-    saveExam(App.exam);
+    saveExam(App.exam, "new");
     App.setView("examRun");
+    window.scrollTo(0, 0);
+  }
+  function startExam() {
+    var pending = loadExam();
+    if (pending) {
+      return confirmExam("开始新考试？", "新试卷会替换上次未交卷的考试，原来的作答将无法恢复。", "开始新考试", function () {
+        if (!samePaper(pending, loadExam())) return stopStaleExam();
+        launchExam();
+      });
+    }
+    launchExam();
+  }
+  function resumeExam() {
+    var p = loadExam();
+    if (!p) { U.toast("没有可继续的考试"); App.render(); return; }
+    if (!subjectById(p.sid) || !examQuestions(p).length) {
+      U.toast("原试卷的题库或题目已不存在，请重新组卷。");
+      return;
+    }
+    if (p.sid !== App.subject.id) App.selectSubject(p.sid);
+    memoryOnly = false;
+    examDragSel = { left: null, slot: null };
+    App.exam = p;
+    if (remaining(p) === 0) { submitExam(true); return; }
+    App.setView("examRun");
+    window.scrollTo(0, 0);
+  }
+  function exitExam() {
+    clearExamAuto();
+    if (!App.exam || !saveExam(App.exam) || memoryOnly) return;
+    App.exam = null;
+    document.body.classList.remove("drawer-open");
+    App.setView("examConfig");
+    window.scrollTo(0, 0);
+    var resume = document.querySelector('[data-act="examResume"]');
+    if (resume) resume.focus({ preventScroll: true });
   }
 
-  function submitExam(auto) {
+  // 试卷和错题回顾使用同一显示顺序，避免把原选项字母误当作考试时所选的字母。
+  function reviewItem(ex, q, i) {
+    var a = answerOf(ex, q.id);
+    var picked = (a && a.picked) || [];
+    var item = { q: q, position: i + 1, correct: !!(a && U.isCorrect(q, picked)), blank: !a, pickedArr: picked.slice() };
+    if (q.type === "FILL_BLANK") {
+      var parts = U.fillParts(q);
+      item.mine = U.extractFillValues(picked, parts.length).map(function (v) { return v || "（未填）"; }).join(" ｜ ");
+      item.right = parts.join(" ｜ ");
+    } else if (q.type === "DRAG") {
+      item.order = examDragOrderFor(ex, q);
+      function displayPairs(raw) {
+        var display = U.parseDragPairs(raw).map(function (pair) {
+          return (item.order.indexOf(pair[0]) + 1 || pair[0]) + "-" + pair[1];
+        });
+        return U.dragPairsDisplay(display);
+      }
+      item.mine = displayPairs(picked);
+      item.right = displayPairs(q.answer) || U.plain(q.answerDisplay || q.answer);
+    } else {
+      item.order = examPermFor(ex, q);
+      function displayLabels(labels) {
+        return item.order.map(function (oi, pos) {
+          return labels.includes(q.options[oi].label) ? U.LETTERS[pos] : "";
+        }).join("");
+      }
+      item.mine = displayLabels(picked);
+      item.right = displayLabels(U.answerLetters(q.answer));
+    }
+    return item;
+  }
+
+  function submitExam(auto, locked) {
     clearExamAuto();
     var ex = App.exam;
-    if (!ex) return;
+    if (!ex || !syncExam(ex)) return;
     var qs = examQuestions(ex);
     var answered = qs.filter(function (q) { return ex.answers[q.id]; }).length;
     if (!auto && answered < qs.length) {
-      var left = qs.length - answered;
-      if (!confirm("还有 " + left + " 题未作答，确定交卷？")) return;
+      return confirmExam("现在交卷？", "还有 " + (qs.length - answered) + " 题未作答，交卷后这些题将计为未答并加入错题本。", "确认交卷", function () { submitExam(true); });
+    }
+    // 两个标签同时到时，第二个取得锁后须再次核对试卷。
+    if (!locked && navigator.locks) {
+      return navigator.locks.request(KEY, function () {
+        if (App.exam === ex) submitExam(true, true);
+      });
     }
     var perType = {};
-    var review = [];
     var right = 0;
-    qs.forEach(function (q) {
-      var a = ex.answers[q.id];
-      var pickedArr = (a && a.picked) || [];
-      var ok = a ? U.isCorrect(q, pickedArr) : false;
-      if (ok) right++;
+    var review = qs.map(function (q, i) {
+      var item = reviewItem(ex, q, i);
       if (!perType[q.type]) perType[q.type] = { total: 0, right: 0 };
       perType[q.type].total++;
-      if (ok) perType[q.type].right++;
-      var mine = "";
-      var rightTxt = "";
-      if (q.type === "FILL_BLANK") {
-        var parts = U.fillParts(q);
-        mine = parts.length > 1 ? U.extractFillValues(pickedArr, parts.length).join(" ｜ ") : (pickedArr[0] || "");
-        rightTxt = parts.length > 1 ? parts.join(" ｜ ") : (parts[0] || q.answer || "");
-      } else if (q.type === "DRAG") {
-        mine = U.dragPairsDisplay(pickedArr);
-        rightTxt = U.dragPairsDisplay(q.answer) || U.plain(q.answerDisplay || q.answer);
-      } else {
-        mine = pickedArr.slice().sort().join("");
-        rightTxt = U.answerLetters(q.answer).sort().join("");
-      }
-      review.push({ q: q, correct: ok, blank: !a, mine: mine, right: rightTxt, pickedArr: pickedArr.slice() });
+      if (item.correct) { right++; perType[q.type].right++; }
+      return item;
     });
     var total = qs.length;
     var blank = total - answered;
@@ -503,24 +698,28 @@
     App.exam = null;
     clearExam();
     if (timer) { clearInterval(timer); timer = null; }
+    document.body.classList.remove("drawer-open");
+    U.closeModal();
     App.setView("examResult");
+    window.scrollTo(0, 0);
   }
 
   function examGoTo(nextIdx) {
     clearExamAuto();
     if (!App.exam) return;
-    if (nextIdx !== App.exam.idx) examVisitId++;
     examDragSel = { left: null, slot: null };
     App.exam.idx = nextIdx;
-    saveExam(App.exam);
+    if (!saveExam(App.exam)) return;
     App.render();
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
   /* ============ 事件 ============ */
   document.addEventListener("click", function (e) {
+    // 放大选项图片时，公共灯箱已经处理点击，不要把它记成作答。
+    if (e.defaultPrevented) return;
     var t = e.target.closest ? e.target.closest("[data-etype],[data-act],[data-epick],[data-exjump],[data-toggle]") : null;
-    if (!t) return;
+    if (!t || !t.closest(".exam-config,.exam-run,.exam-result")) return;
     var c = cfgState();
 
     var et = t.getAttribute("data-etype");
@@ -556,13 +755,13 @@
       } else {
         ex.answers[q.id] = { picked: [ep] };
       }
-      saveExam(ex);
+      if (!saveExam(ex, "answers", q.id)) return;
       App.render();
       if (App.settings.examAutoNext && q.type !== "MULTIPLE" && ex.idx < qs.length - 1) {
         clearExamAuto();
         examAutoTimer = setTimeout(function () {
           examAutoTimer = null;
-          if (App.view === "examRun" && App.exam && App.exam.idx < qs.length - 1) {
+          if (App.view === "examRun" && App.exam && App.exam.idx < qs.length - 1 && !document.getElementById("lightbox").open) {
             examGoTo(App.exam.idx + 1);
           }
         }, 350);
@@ -578,25 +777,30 @@
     }
     var act = t.getAttribute("data-act");
     if (!act) return;
-    if (act === "examStart") return startExam();
-    if (act === "examResume") {
-      var p = loadExam();
-      if (!p) { U.toast("没有可继续的考试"); return; }
-      if (p.minutes && p.endsAt && p.endsAt <= Date.now()) {
-        clearExam();
-        U.toast("该场考试已超时结束");
-        App.render();
-        return;
-      }
-      var sub = subjectById(p.sid);
-      if (sub) App.subject = sub;
-      examDragSel = { left: null, slot: null };
-      examVisitId++;
-      App.exam = p;
-      App.setView("examRun");
+    if (act === "settings") { clearExamAuto(); return; }
+    if (act === "openDrawer") { clearExamAuto(); locateExamQuestion(true); return; }
+    if (act === "closeDrawer") {
+      document.querySelector('.exam-main [data-act="openDrawer"]').focus({ preventScroll: true });
       return;
     }
-    if (act === "examDiscard") { clearExam(); App.render(); return; }
+    if (act === "examExit") return exitExam();
+    if (act === "examReview") {
+      if (!currentResult()) { App.render(); return; }
+      App.setView("examResult", { review: true });
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (act === "examStart") return startExam();
+    if (act === "examResume") return resumeExam();
+    if (act === "examDiscard") {
+      var pending = loadExam();
+      return confirmExam("放弃这场考试？", "本场作答和标记会被清除，其他考试记录将保留。", "确认放弃", function () {
+        if (!samePaper(pending, loadExam())) return stopStaleExam();
+        clearExam();
+        App.exam = null;
+        App.render();
+      });
+    }
     if (act === "examPrev") { if (App.exam && App.exam.idx > 0) examGoTo(App.exam.idx - 1); return; }
     if (act === "examNext") {
       var ex2 = App.exam;
@@ -613,7 +817,7 @@
       if (!q3) return;
       ex3.marks = ex3.marks || {};
       if (ex3.marks[q3.id]) delete ex3.marks[q3.id]; else ex3.marks[q3.id] = 1;
-      saveExam(ex3);
+      if (!saveExam(ex3, "marks", q3.id)) return;
       App.render();
       return;
     }
@@ -626,19 +830,21 @@
       var allSel = curA && curA.picked && curA.picked.length >= qM.options.length;
       if (allSel) delete exM.answers[qM.id];
       else exM.answers[qM.id] = { picked: qM.options.map(function (o) { return o.label; }) };
-      saveExam(exM);
+      if (!saveExam(exM, "answers", qM.id)) return;
       App.render();
       return;
     }
     if (act === "examSubmit") return submitExam(false);
     if (act === "examRetryWrong") {
-      var rid = (App.examResult && App.examResult.sid) || App.subject.id;
-      App.setPractice({ sid: rid, mode: "WRONG", type: "ALL", topic: "ALL", kw: "" });
-      U.toast("已切到错题模式：" + App.practice.list.length + " 题");
+      var ids = retryIds(App.examResult);
+      if (!ids.length) { App.render(); U.toast("本次考试的错题已清空"); return; }
+      App.setPractice({ sid: App.examResult.sid, mode: "WRONG", ids: ids, type: "ALL", topic: "ALL", kw: "" });
+      window.scrollTo(0, 0);
+      U.toast("重练本次错题 · 共 " + App.practice.list.length + " 题");
       return;
     }
-    if (act === "examAgain") { App.setView("examConfig"); return; }
-    if (act === "examBack") { App.setView("practice"); return; }
+    if (act === "examAgain") { App.setView("examConfig"); window.scrollTo(0, 0); return; }
+    if (act === "examBack") { App.setView("practice"); window.scrollTo(0, 0); return; }
   });
 
   document.addEventListener("input", function (e) {
@@ -652,45 +858,34 @@
     var any = vals.some(function (v) { return v.length > 0; });
     if (any) ex.answers[q.id] = { picked: vals };
     else delete ex.answers[q.id];
-    saveExam(ex);
+    if (!saveExam(ex, "answers", q.id)) return;
     patchExamAnswerIndicators(ex);
   });
 
-  document.addEventListener("change", function (e) {
-    var t = e.target;
-    if (!t || !t.id) return;
+  function onConfigNumber(e) {
+    var input = e.target;
+    if (!input || (input.id !== "cfgCount" && input.id !== "cfgMinutes")) return;
+    var value = Math.min(Number(input.max), Math.max(Number(input.min), Math.floor(Number(input.value) || 0)));
     var c = cfgState();
-    if (t.id === "cfgCount") { c.count = Math.max(1, Number(t.value) || 1); }
-    if (t.id === "cfgMinutes") { c.minutes = Math.max(0, Number(t.value) || 0); }
-  });
+    if (input.id === "cfgCount") c.count = value;
+    else c.minutes = value;
+    if (e.type === "change") input.value = value;
+    document.getElementById("paperSummary").textContent = paperSummary(c, examPool(c).length);
+  }
+  document.addEventListener("input", onConfigNumber);
+  document.addEventListener("change", onConfigNumber);
 
   document.addEventListener("keydown", function (e) {
-    if (App.view !== "examRun" || !App.exam) return;
-    if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (!document.getElementById("modal").classList.contains("show") && !document.getElementById("lightbox").classList.contains("show") && !document.body.classList.contains("drawer-open") && (!e.target || e.target.id !== "search")) {
-        var qTab = examQuestions(App.exam)[App.exam.idx];
-        if (qTab && qTab.type === "FILL_BLANK") {
-          var eInps = U.$all(".exam-fill-inp");
-          if (eInps.length) {
-            e.preventDefault();
-            var cIdx = eInps.indexOf(e.target);
-            if (cIdx >= 0) {
-              var nIdx = e.shiftKey ? (cIdx - 1 + eInps.length) % eInps.length : (cIdx + 1) % eInps.length;
-              eInps[nIdx].focus();
-            } else {
-              var firstEmpty = eInps[0];
-              for (var fi = 0; fi < eInps.length; fi++) {
-                if (!String(eInps[fi].value || "").trim()) { firstEmpty = eInps[fi]; break; }
-              }
-              firstEmpty.focus();
-            }
-            return;
-          }
-        }
-      }
+    if (App.view !== "examRun" || !App.exam || e.defaultPrevented || e.isComposing) return;
+    if (e.key === "Escape" && e.target.closest(".exam-rail")) {
+      document.querySelector('.exam-main [data-act="openDrawer"]').focus({ preventScroll: true });
+      return;
     }
+    if (document.querySelector(".exam-confirm[open], #modal.show, #lightbox.show") || document.body.classList.contains("drawer-open")) return;
+    if (e.key === "Enter" && e.target && e.target.tagName === "BUTTON") return;
     var tag = (e.target && e.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA") {
+      if (e.target.id === "search") return;
       if (e.key === "Enter") {
         e.preventDefault();
         var inps = U.$all(".exam-fill-inp");
@@ -703,7 +898,7 @@
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (document.getElementById("modal").classList.contains("show") || document.getElementById("lightbox").classList.contains("show")) return;
+
     var k = e.key;
     var q = examQuestions(App.exam)[App.exam.idx];
     if (q && q.type === "DRAG" && q.dragLayout && /^[1-9]$/.test(k)) {
@@ -735,11 +930,10 @@
     if (k === "m" || k === "M") { var m2 = document.querySelector(".toolrow [data-act=examMark]"); if (m2) m2.click(); }
   });
 
-  /* bank 加载完成后若存在未完成考试，提示 */
   App._bootHooks.push(function () {
     var p = loadExam();
     if (!p || !App.bank) return;
-    if (p.minutes && p.endsAt && p.endsAt < Date.now()) { clearExam(); return; }
-    U.toast("有一场未交卷的考试，可到「模拟考试」继续", 3600);
+    pendingReminder = remaining(p) === 0 ? "上次考试已到时，可在「模拟考试」查看成绩" : "有一场未交卷的考试，可在「模拟考试」继续";
+    U.toast(pendingReminder, 3600);
   });
 })();

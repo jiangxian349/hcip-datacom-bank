@@ -3,37 +3,77 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f6f5f1" id="themeColor">
-<title>HCIP-Datacom 821 / 831</title>
-<script>(function(){try{var s=JSON.parse(localStorage.getItem("hcip3.settings")||"{}");if(s.eye){document.documentElement.classList.add("dark");var m=document.getElementById("themeColor");if(m)m.content="#000000";}if(s.showSearch){document.documentElement.classList.add("show-search");}}catch(e){}})();</script>
+<meta name="theme-color" content="#f0f4f9" id="themeColor">
+<title>本地题库</title>
+<script>
+  try {
+    const prefs = JSON.parse(localStorage.getItem("hcip3.settings") || "{}");
+    if (prefs.eye) {
+      document.documentElement.classList.add("dark");
+      document.getElementById("themeColor").content = "#111318";
+    }
+    if (prefs.showSearch) document.documentElement.classList.add("show-search");
+  } catch {}
+</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230b57d0'/%3E%3Cpath d='M8 16l6 6 10-12' fill='none' stroke='white' stroke-linecap='round' stroke-linejoin='round' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="cards.css">
+<link rel="stylesheet" href="exam.css">
+<link rel="stylesheet" href="settings.css">
 </head>
 <body>
 <div class="app">
   <header class="topbar">
-    <button class="brand" data-act="home">
-      <span class="logo">HC</span>
-      <span class="brand-t"><b id="brandTitle">H12-821</b><i id="brandSub">HCIP-Datacom</i></span>
-    </button>
-    <div class="topright">
-      <div class="segmented small" id="viewSwitch">
+    <div class="topbar-inner">
+      <div class="app-identity">
+      <button class="brand" data-act="home" aria-label="本地题库，返回练习">
+        <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
+          <rect x="5" y="7" width="30" height="35" rx="8" fill="#89b4ff" transform="rotate(-13 20 24)"/>
+          <rect x="12" y="5" width="31" height="36" rx="9" fill="#0b57d0"/>
+          <path fill="#75deba" d="M35 5h1a7 7 0 0 1 7 7v3h-5a5 5 0 0 1-5-5V5Z"/>
+          <path d="m20 24 5 5 10-11" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>本地题库</span>
+      </button>
+      <div id="bankSwitch"></div>
+      </div>
+      <nav class="view-switch" id="viewSwitch" aria-label="题库功能">
         <button data-view="practice">练习</button>
         <button data-view="examConfig">模拟考试</button>
+        <button data-view="progress">学习进度</button>
+      </nav>
+      <div class="topright">
+        <button class="icon-btn quick-search" data-act="expandSearch" title="搜索题目" aria-label="搜索题目"><i data-icon="search"></i></button>
+        <div class="searchbox" role="search">
+          <button class="icon-btn search-go" data-act="doSearch" aria-label="提交搜索"><i data-icon="search"></i></button>
+          <input id="search" type="search" enterkeyhint="search" placeholder="在当前范围内搜索" aria-label="在当前范围内搜索题干、选项和解析" autocomplete="off">
+          <button class="icon-btn search-close" data-act="clearSearch" aria-label="关闭搜索"><i data-icon="close"></i></button>
+        </div>
+        <button class="icon-btn" data-act="eye" aria-label="切换深色模式" title="切换深色模式"><i data-icon="dark"></i></button>
+        <button class="icon-btn settings-btn" data-act="settings" aria-haspopup="dialog" title="设置" aria-label="设置"><i data-icon="settings"></i></button>
       </div>
-      <div class="searchbox">
-        <input id="search" type="search" enterkeyhint="search" placeholder="搜题干 / 解析" autocomplete="off">
-        <button type="button" class="search-go" data-act="doSearch" title="搜索">🔍</button>
-      </div>
-      <button class="icon-btn" data-act="settings" title="设置">⚙</button>
-      <button class="icon-btn" data-act="eye" title="切换深色/浅色">◐</button>
     </div>
   </header>
   <main class="stage" id="stage"></main>
-  <div class="lightbox" id="lightbox"><button type="button" class="lightbox-close" aria-label="关闭">×</button><img alt=""></div>
+  <dialog class="lightbox" id="lightbox" aria-label="图片预览"><button type="button" class="lightbox-close icon-btn" aria-label="关闭大图"><i data-icon="close"></i></button><img alt="题目大图"></dialog>
   <div class="modal-wrap" id="modal"></div>
-  <div class="toast" id="toast"></div>
+  <dialog class="shortcuts" id="shortcuts" aria-labelledby="shortcutTitle">
+    <form method="dialog"><header><h2 id="shortcutTitle">练习快捷键</h2><button class="icon-btn" aria-label="关闭"><i data-icon="close"></i></button></header>
+    <dl>
+      <div><dt>选取对应选项</dt><dd><kbd>A</kbd> – <kbd>F</kbd></dd></div>
+      <div><dt>切换填空</dt><dd><kbd>Tab</kbd></dd></div>
+      <div><dt>选择配对项</dt><dd><kbd>1</kbd> – <kbd>9</kbd></dd></div>
+      <div><dt>提交答案或进入下一题</dt><dd><kbd>Enter</kbd></dd></div>
+      <div><dt>上一题、下一题</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd></div>
+      <div><dt>查看或收起答案</dt><dd><kbd>S</kbd></dd></div>
+      <div><dt>收藏或取消收藏</dt><dd><kbd>Shift</kbd> + <kbd>B</kbd></dd></div>
+      <div><dt>切换背题模式</dt><dd><kbd>Shift</kbd> + <kbd>D</kbd></dd></div>
+    </dl></form>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
 <script src="core.js"></script>
+<script src="settings.js"></script>
 <script src="exam.js"></script>
 <script>App.boot();</script>
 </body>
