@@ -4,11 +4,12 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isIPv4 } from "node:net";
 import vm from "node:vm";
+import { WEB_DIR } from "./paths.mjs";
 
 const read = file => readFileSync(new URL(file, import.meta.url), "utf8");
 const raw = JSON.parse(read("data/ncre3_network.json"));
-const built = JSON.parse(read("docs/bank.json"));
-const manifest = JSON.parse(read("docs/img/manifest.json"));
+const built = JSON.parse(read(WEB_DIR + "/bank.json"));
+const manifest = JSON.parse(read(WEB_DIR + "/img/manifest.json"));
 const bank = built.subjects.find(s => s.id === "ncre3-network");
 const source = raw.provenance;
 assert.equal(raw.subjectId, bank.id);
@@ -25,7 +26,7 @@ assert.equal(topics.size, 17);
 assert(bank.topics.every(t => t.title && t.cheatHtml.includes("cheat-grid") && bank.questions.some(q => q.topicId === t.id)));
 
 const context = { window: {}, document: { addEventListener() {} } };
-vm.runInNewContext(read("docs/core.js"), context);
+vm.runInNewContext(read(WEB_DIR + "/core.js"), context);
 const { isCorrect, blankLabel } = context.window.App.util;
 const byKey = new Map(), ids = new Set(), seen = new Set(), images = new Set();
 const compact = s => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
@@ -54,7 +55,7 @@ for (const [i, q] of bank.questions.entries()) {
   for (const [, url] of html.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)) {
     assert.match(url, /^img\/ncre3-r\d+\.(jpg|png)$/);
     assert.equal(manifest[url], url);
-    const data = readFileSync(new URL("docs/" + url, import.meta.url));
+    const data = readFileSync(new URL(WEB_DIR + "/" + url, import.meta.url));
     assert.equal(createHash("sha256").update(data).digest("hex"), source.images[url], url);
     images.add(url);
   }

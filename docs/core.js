@@ -713,7 +713,7 @@
   function toast(msg, ms) {
     var t = $("#toast");
     var saved = $("#modal.show .prefs-saved");
-    if (saved && msg.length <= 16) {
+    if (saved && saved.getClientRects().length && msg.length <= 16) {
       t.classList.remove("show");
       saved.innerHTML = icon("check") + esc(msg);
       clearTimeout(toastTimer);
@@ -2401,7 +2401,12 @@
       if (el) el.textContent = fmtSec((Date.now() - App.sessionStart) / 1000);
     }, 1000);
 
-    fetch("bank.json", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (bank) {
+    fetch("bank.json", { cache: "no-cache" }).then(function (r) {
+      App.desktop = r.headers.get("X-Quiz-Desktop") === "1";
+      App.generation = r.headers.get("X-Quiz-Generation");
+      App.bankStamp = r.headers.get("Last-Modified") || r.headers.get("ETag");
+      return r.json();
+    }).then(function (bank) {
       App.bank = bank;
       loadProgress();
       var vis = visibleSubjects();
@@ -2489,6 +2494,10 @@
     }).catch(function (err) {
       $("#stage").innerHTML = '<div class="card"><div class="empty">数据加载失败：' + esc(String(err)) + "</div></div>";
     });
+  };
+
+  App.hasDrafts = function () {
+    return App.bank.subjects.some(function (s) { return s.questions.some(function (q) { return drafts.has(q); }); });
   };
 
   App.util = {

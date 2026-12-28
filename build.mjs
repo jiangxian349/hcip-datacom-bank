@@ -2,11 +2,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
-import { fileURLToPath } from "node:url";
+import { ROOT, WEB, WEB_DIR } from "./paths.mjs";
 
-const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(ROOT, "data");
-const WEB = path.join(ROOT, "docs");
 const IMGDIR = path.join(WEB, "img");
 await fs.mkdir(IMGDIR, { recursive: true });
 
@@ -401,3 +399,4 @@ const out = {
 await fs.writeFile(path.join(WEB, "bank.json"), JSON.stringify(out), "utf8");
 const st = await fs.stat(path.join(WEB, "bank.json"));
 console.log("bank.json bytes:", st.size);
+if (WEB_DIR === "docs") await import("./update-index.mjs");

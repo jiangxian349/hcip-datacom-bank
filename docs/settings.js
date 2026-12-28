@@ -58,6 +58,7 @@
     return '<div class="modal prefs" role="dialog" aria-modal="true" aria-labelledby="prefs-title" tabindex="-1">'
       + '<header class="prefs-head"><h2 id="prefs-title">设置</h2>'
       + '<span class="prefs-saved" role="status">' + api.icon('check') + '修改自动保存</span>'
+      + '<button type="button" class="btn prefs-update" data-act="checkUpdate" aria-haspopup="dialog">' + api.icon('refresh') + '检查更新</button>'
       + '<button type="button" class="icon-btn" data-act="closeModal" aria-label="关闭设置" title="关闭设置 (Esc)">' + api.icon('close') + '</button></header>'
       + '<div class="prefs-body"><div class="prefs-grid">'
       + '<div class="prefs-column prefs-practice">'
@@ -164,6 +165,7 @@
       return;
     }
     if (act === 'closeModal') return close();
+    if (act === 'checkUpdate') return window.QuizUpdate.open();
     if (act === 'exportRec') return api.exportRecords();
     if (act === 'importRec') return api.importRecords();
     if (button.dataset.resetType) return confirmReset(button);

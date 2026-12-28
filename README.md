@@ -29,6 +29,14 @@
 2. 双击 `启动题库.vbs`，默认浏览器会打开 [本机题库](http://127.0.0.1:7788/)。无需安装 npm 依赖。
 3. 关闭最后一个题库标签页约 4 秒后，电脑服务自动退出。
 
+## 检查更新
+
+双击 `启动题库.vbs` 后，点右上角 **设置 → 检查更新**。发现新版时可以查看提交说明和下载大小，点 **立即更新** 即可从本仓库的 `main` 分支下载有变化的程序、各科题库和配图。更新需要 Node.js 18 或更高版本，无需 Git、账号或访问令牌。
+
+更新前会校验下载内容并备份被替换的文件。原浏览器里的答题记录、错题、收藏和设置会保留。请先交卷再安装。更新中断、文件备份和旧版迁移详见[使用说明](使用说明.md#检查更新)。
+
+没有这个按钮的旧版请先[下载新版 ZIP](https://github.com/jiangxian349/hcip-datacom-bank/archive/refs/heads/main.zip) 并解压到新文件夹。关闭全部旧题库页面，等待几秒后用新启动器打开，保持同一浏览器和地址即可继续练习。
+
 ## 手机使用
 
 - 直接打开[在线题库](https://jiangxian349.github.io/hcip-datacom-bank/)。
@@ -41,4 +49,6 @@
 
 ## 更新题目
 
-修改 `data/` 下的科目 JSON 后，运行 `node build.mjs`、`node verify-clean.mjs` 和 `node verify-ncre3.mjs`。仓库沿用 `docs/` 作为 GitHub Pages 发布目录，离线服务读取同一份页面与题库。各科原文核对方式见[使用说明](使用说明.md#八更新题库)。
+修改 `data/` 下的科目 JSON 后，运行 `node build.mjs`、`node verify-clean.mjs`、`node verify-ncre3.mjs` 和 `node verify-update.mjs`。将源数据、`docs/` 中构建好的题库、图片和程序一同提交到 `main` 即可发布，无需手动维护版本号。各科原文核对方式见[使用说明](使用说明.md#八更新题库)。
+
+当 GitHub 接口限流时，更新器会改用 `docs/update-index.json`。在仓库根目录运行 `node build.mjs` 会自动生成这份清单。仅改程序时，提交前运行 `node update-index.mjs` 即可同步清单。

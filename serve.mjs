@@ -1,21 +1,23 @@
 import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { ROOT, WEB_DIR, WEB } from "./paths.mjs";
+import { createUpdater } from "./update.mjs";
 
-const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const WEB = path.join(ROOT, "docs");
 const PORT = Number(process.env.PORT || 7788);
 const HOST = "127.0.0.1";
+const updater = createUpdater(ROOT, WEB_DIR);
+let startup, currentInstall;
+let generation = "0";
 
 // 同一浏览器的多个标签页共用一条连接。页面刷新时给新连接留出时间。
 const sessions = new Set();
 let idleTimer;
 function stopWhenIdle(delay) {
   clearTimeout(idleTimer);
-  if (sessions.size) return;
+  if (sessions.size || updater.busy) return;
   idleTimer = setTimeout(() => {
-    if (sessions.size) return;
+    if (sessions.size || updater.busy) return;
     server.close();
     server.closeAllConnections?.();
   }, delay);
@@ -55,10 +57,50 @@ const MIME = {
   ".ico": "image/x-icon",
 };
 
+function json(res, status, data) {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+  }).end(JSON.stringify(data));
+}
+
+async function updateRequest(req, res, action) {
+  const host = req.headers.host;
+  const port = server.address().port;
+  if (![HOST + ":" + port, "localhost:" + port].includes(host) ||
+      req.headers["x-quiz-update"] !== "1" ||
+      (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin")) {
+    return json(res, 403, { error: "请在本机题库内操作。" });
+  }
+  if (action === "status" && req.method === "GET") return json(res, 200, { progress: updater.progress });
+  if (req.method !== "POST" || !["check", "install"].includes(action)) {
+    return json(res, 405, { error: "不支持的操作。" });
+  }
+  if (req.headers.origin !== "http://" + host) return json(res, 403, { error: "请求来源无效。" });
+  try {
+    const starting = action === "install" && !updater.busy;
+    const job = updater.run(action, req.headers["x-quiz-token"]);
+    if (starting) currentInstall = job.catch(() => {});
+    const result = await job;
+    if (starting) generation = result.release.sha;
+    json(res, 200, { ...result, generation });
+  } catch (error) {
+    console.error("题库更新：", error.message);
+    const message = error.code === "ENOSPC" ? "磁盘空间不足，请清理空间后重试。"
+      : error.code ? "无法读取或写入题库，请检查文件权限、占用情况和网络连接。"
+      : error instanceof SyntaxError ? "版本数据无法解析，已停止更新。" : error.message;
+    json(res, 409, { error: message });
+  } finally {
+    stopWhenIdle(10000);
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   try {
+    await startup;
     const url = new URL(req.url, "http://" + HOST);
     let p = decodeURIComponent(url.pathname);
+    if (p.startsWith("/__update/")) return updateRequest(req, res, p.slice("/__update/".length));
     if (p === "/__desktop") {
       // 启动器用它确认端口上运行的确实是本题库。
       if (url.searchParams.has("launch")) stopWhenIdle(45000);
@@ -73,16 +115,29 @@ const server = http.createServer(async (req, res) => {
       return followPage(res);
     }
     if (p === "/" || p === "") p = "/index.html";
+    // 其它标签页此时刷新，等本轮文件替换或回滚结束再读取。
+    if (updater.progress?.phase === "applying") await currentInstall;
     const full = path.resolve(WEB, p.replace(/^([/\\])+/, ""));
     if (!full.startsWith(WEB + path.sep)) {
       res.writeHead(403).end("forbidden");
       return;
     }
-    const buf = await fs.readFile(full);
     const type = MIME[path.extname(full).toLowerCase()] || "application/octet-stream";
+    if (type.startsWith("image/")) {
+      const stat = await fs.stat(full);
+      const tag = 'W/"' + stat.size + "-" + stat.mtimeMs + '"';
+      res.setHeader("ETag", tag);
+      if (req.headers["if-none-match"] === tag) return res.writeHead(304).end();
+    }
+    const buf = await fs.readFile(full);
+    if (p === "/bank.json") {
+      res.setHeader("X-Quiz-Desktop", "1");
+      res.setHeader("X-Quiz-Generation", generation);
+    }
     res.writeHead(200, {
       "content-type": type,
-      "cache-control": type.startsWith("image/") ? "public, max-age=86400" : "no-cache",
+      "cache-control": "no-cache",
+      "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff",
     });
     res.end(buf);
   } catch (e) {
@@ -97,6 +152,12 @@ server.on("error", (error) => {
   process.exitCode = 1;
 });
 server.listen(PORT, HOST, () => {
+  startup = updater.recover();
+  startup.catch(error => {
+    console.error("无法恢复题库：", error.message);
+    server.close();
+    process.exitCode = 1;
+  });
   stopWhenIdle(45000);
-  console.log("本地题库已启动: http://" + HOST + ":" + PORT);
+  console.log("本地题库已启动: http://" + HOST + ":" + server.address().port);
 });

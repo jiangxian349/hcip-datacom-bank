@@ -2,10 +2,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import { WEB_DIR } from "./paths.mjs";
 
 const read = (file) => fs.readFileSync(new URL(file, import.meta.url), "utf8");
 const raw = JSON.parse(read("data/linux_review_100.json"));
-const bank = JSON.parse(read("docs/bank.json"));
+const bank = JSON.parse(read(WEB_DIR + "/bank.json"));
 const subjects = bank.subjects.filter((s) => s.id === "linux-review-100");
 assert.equal(subjects.length, 1, "Linux 科目缺失或重复");
 const [linux] = subjects;
@@ -27,7 +28,7 @@ assert.equal(stems.length, qs.length);
 assert.equal(choices.length, 240);
 
 const context = { window: {}, document: { addEventListener() {} } };
-vm.runInNewContext(read("docs/core.js"), context);
+vm.runInNewContext(read(WEB_DIR + "/core.js"), context);
 const { isCorrect } = context.window.App.util;
 let blanks = 0;
 for (const [i, q] of qs.entries()) {

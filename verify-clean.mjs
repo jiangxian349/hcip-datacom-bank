@@ -1,11 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { ROOT, WEB } from "./paths.mjs";
 
-const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.join(ROOT, "data");
 const BAK = path.join(DATA, "_original");
-const WEB = path.join(ROOT, "docs");
 
 const norm = (s) => String(s || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 const isPromo = (seg) => {

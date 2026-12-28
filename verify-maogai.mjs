@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { inflateRawSync } from "node:zlib";
+import { WEB_DIR } from "./paths.mjs";
 
 const file = (name) => fs.readFileSync(new URL(name, import.meta.url));
 const raw = JSON.parse(file("data/maogai_objective_219.json"));
-const bank = JSON.parse(file("docs/bank.json"));
+const bank = JSON.parse(file(WEB_DIR + "/bank.json"));
 const matches = bank.subjects.filter((s) => s.id === raw.subjectId);
 assert.equal(matches.length, 1);
 const [subject] = matches;
@@ -50,7 +51,7 @@ function paragraphs(bytes) {
 const files = entries(file("data/_original/概论客观题题库.zip"), "gbk");
 assert.equal(files.size, 11);
 const context = { window: {}, document: { addEventListener() {} } };
-vm.runInNewContext(file("docs/core.js").toString("utf8"), context);
+vm.runInNewContext(file(WEB_DIR + "/core.js").toString("utf8"), context);
 const { isCorrect, sourceLabel } = context.window.App.util;
 const counts = { SINGLE: 0, MULTIPLE: 0, JUDGE: 0 };
 const adjustments = [];

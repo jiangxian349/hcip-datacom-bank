@@ -1,7 +1,7 @@
 // 从米舒刷题（yijiaoke.com）重新抓取题库 → 写入 data/*.json
 // 用法（需要先登录 yijiaoke.com 并把页面留在 ego 浏览器里）：
 //   在项目根目录执行使用说明中的命令。
-// 抓完后执行  node build.mjs  重新生成 docs/bank.json 与本地图片。
+// 抓完后执行 node build.mjs 重新生成 bank.json 与本地图片。
 import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 

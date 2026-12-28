@@ -63,6 +63,7 @@
       return ex && Array.isArray(ex.ids) && ex.ids.length && ex.answers ? ex : null;
     } catch (e) { return null; }
   }
+  App.hasPendingExam = function () { return !!(App.exam || loadExam()); };
   function clearExam() { try { localStorage.removeItem(KEY); } catch (e) {} }
   function clearExamAuto() {
     if (examAutoTimer) { clearTimeout(examAutoTimer); examAutoTimer = null; }

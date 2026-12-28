@@ -30,6 +30,69 @@ body.prefs-visible { overflow: hidden; }
   color: var(--muted); font-size: 13px;
 }
 .prefs-saved .icon { color: var(--accent); width: 17px; height: 17px; }
+.prefs-head .prefs-update { padding: 8px 12px; gap: 6px; background: var(--panel-2); }
+.prefs-update .icon { width: 18px; height: 18px; }
+.quiz-update {
+  width: min(424px, calc(100% - 32px)); max-height: calc(100dvh - 32px); margin: auto;
+  padding: 26px; border: 0; border-radius: 26px; color: var(--ink);
+  background: var(--panel); box-shadow: var(--shadow); overflow: auto; overscroll-behavior: contain;
+  font: 14px/1.55 var(--font);
+}
+.quiz-update::backdrop { background: var(--prefs-scrim, rgb(20 29 45 / 38%)); }
+.update-head { display: flex; align-items: center; gap: 14px; }
+.update-icon {
+  width: 48px; height: 48px; display: grid; place-items: center; flex: none; border-radius: 16px;
+  color: var(--accent); background: var(--accent-soft);
+}
+.update-icon .icon { width: 25px; height: 25px; }
+.update-icon.check { color: var(--ok); background: var(--ok-soft); }
+.update-icon.warning, .update-icon.exam { color: var(--warn); background: var(--warn-soft); }
+.quiz-update h3 { font-size: 21px; line-height: 1.4; font-weight: 600; margin: 0; }
+.update-head p { color: var(--muted); font-size: 13px; margin-top: 3px; }
+.update-release { background: var(--panel-2); margin-top: 20px; border-radius: 16px; padding: 14px 16px; }
+.update-release strong { font-weight: 550; overflow-wrap: anywhere; }
+.update-release > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.update-release a { text-decoration: none; font-family: var(--mono); }
+.update-release a:hover { text-decoration: underline; }
+.quiz-update #update-note { margin-top: 15px; color: var(--muted); overflow-wrap: anywhere; }
+.quiz-update .update-changes {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px 10px;
+  color: var(--accent-ink); margin-top: 16px; font-weight: 550;
+}
+.update-changes b { font-size: 13px; font-weight: 550; white-space: nowrap; }
+.quiz-update footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+.quiz-update footer:empty { display: none; }
+.quiz-update progress {
+  appearance: none; display: block; width: 100%; height: 6px; margin-top: 24px;
+  border: 0; border-radius: 6px; accent-color: var(--accent); background: var(--accent-soft); overflow: hidden;
+}
+.quiz-update progress::-webkit-progress-bar { background: var(--accent-soft); }
+.quiz-update progress::-webkit-progress-value { background: var(--accent); border-radius: 6px; }
+.quiz-update progress::-moz-progress-bar { background: var(--accent); }
+.quiz-update progress:indeterminate { background: linear-gradient(90deg, var(--accent-soft), var(--accent), var(--accent-soft)); }
+@media (max-width: 470px) {
+  .prefs-head .prefs-saved { display: none; }
+  .prefs-head .prefs-update { margin-left: auto; }
+  .quiz-update { padding: 20px; }
+  .quiz-update h3 { font-size: 19px; }
+  .update-head { gap: 10px; }
+  .update-head p { font-size: 12px; }
+  .quiz-update .update-changes { font-size: 13px; }
+  .update-icon { width: 40px; height: 40px; border-radius: 13px; }
+}
+@media (max-height: 445px) {
+  .quiz-update { width: min(490px, calc(100% - 24px)); max-height: calc(100dvh - 16px); padding: 15px 20px; border-radius: 20px; }
+  .quiz-update h3 { font-size: 18px; }
+  .update-icon { width: 40px; height: 40px; border-radius: 13px; }
+  .update-release { padding: 9px 14px; margin-top: 10px; }
+  .update-release > div { margin-top: 4px; }
+  .quiz-update .update-changes, .quiz-update #update-note, .quiz-update footer { margin-top: 8px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .quiz-update[open] { animation: prefs-enter 155ms cubic-bezier(.2,0,0,1); }
+  .update-icon.refresh .icon { animation: update-spin 1s linear infinite; }
+  @keyframes update-spin { to { transform: rotate(360deg); } }
+}
 .prefs-body {
   min-height: 0; overflow: auto; overscroll-behavior: contain;
   padding: var(--prefs-section) var(--prefs-pad) var(--prefs-pad);

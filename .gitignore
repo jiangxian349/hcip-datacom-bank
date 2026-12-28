@@ -1,4 +1,5 @@
 node_modules/
+.quiz-update/
 .DS_Store
 *.zip
 data/_original/
