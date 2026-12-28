@@ -392,6 +392,8 @@ body:has(.lightbox.show) { overflow:hidden; }
   .filter-controls { flex:1 1 100%; flex-wrap:nowrap; gap:6px; }
   .filter-controls .picker { flex:1; }
   .filter-controls .pick-trigger { justify-content:space-between; width:100%; }
+  .filter-controls:has(.source-picker) .pick-trigger { gap:2px; padding-inline:7px 4px; font-size:13px; }
+  .filter-controls:has(.source-picker) .pick-trigger .icon { width:14px; height:14px; }
   .practice-options { flex:1 1 100%; justify-content:space-between; }
   .practice-options .practice-accuracy { order:0; margin-right:0; }
   .practice-options .pick-trigger { border-radius:10px; }
@@ -412,6 +414,9 @@ body:has(.lightbox.show) { overflow:hidden; }
   .study-table .btn { padding-inline:6px 0; }
   .study-table .icon { width:14px; }
   .study-links h2,.study-main h2 { font-size:17px; }
+}
+@media (max-width:379px) {
+  .filter-controls:has(.source-picker) { display:grid; grid-template-columns:1fr 1fr; }
 }
 @media (max-width:390px) {
   :root { --gutter:8px; }

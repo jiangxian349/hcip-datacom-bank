@@ -39,6 +39,7 @@
       revealed: null,
       type: "ALL",
       topic: "ALL",
+      source: "ALL",
       cheatOpen: false,
       kw: "",
       list: [],
@@ -125,6 +126,7 @@
   }
   function answerLetters(ans) { return (String(ans || "").toUpperCase().match(/[A-Z0-9]/g) || []); }
   function sourceLabel(q) {
+    if (q.sourceKey) return [q.sourceName, q.topicName, q.sourceKey].filter(Boolean).join(" · ");
     return q.sourceNumber && q.topicName
       ? q.topicName + " · 原卷第 " + q.sourceNumber + " 题"
       : "原题 #" + q.num;
@@ -177,10 +179,23 @@
   function fillInputAttrs(q) {
     return q.fillAliases ? ' autocapitalize="none" autocorrect="off" spellcheck="false"' : "";
   }
-  function matchOneBlank(rawMine, rawTarget, aliases) {
+  function blankLabel(q, i) {
+    var label = q.fillLabels && q.fillLabels[i];
+    // 配置节选保留原空号，可能并不从 1 开始。
+    if (label && /^第\s*\d+\s*空/.test(label)) return label;
+    return "空 " + (i + 1) + (label ? " · " + label : "");
+  }
+  function matchOneBlank(rawMine, rawTarget, aliases, ignoreCase) {
     // 命令和路径按整项判分。每空可列出等价写法，空数组表示只接受标准答案。
     if (Array.isArray(aliases)) {
       var value = String(rawMine || "").normalize("NFKC").trim().replace(/\s+/g, " ");
+      // 网络命令和协议名可忽略大小写，地址分隔符及参数仍须逐项匹配。
+      if (ignoreCase) {
+        var normalized = value.toLowerCase().replace(/\s*,\s*/g, ",");
+        return !!normalized && [rawTarget].concat(aliases).some(function (target) {
+          return normalized === target.toLowerCase().replace(/\s*,\s*/g, ",");
+        });
+      }
       return !!value && (value === rawTarget || aliases.indexOf(value) >= 0);
     }
     var mine = normText(rawMine);
@@ -536,7 +551,7 @@
       if (!parts.length) return false;
       var vals = extractFillValues(picked, parts.length);
       for (var i = 0; i < parts.length; i++) {
-        if (!matchOneBlank(vals[i], parts[i], q.fillAliases && q.fillAliases[i])) return false;
+        if (!matchOneBlank(vals[i], parts[i], q.fillAliases && q.fillAliases[i], q.fillIgnoreCase)) return false;
       }
       return true;
     }
@@ -562,7 +577,7 @@
     if (q.type === "FILL_BLANK") {
       var parts = fillParts(q);
       if (parts.length > 1) {
-        return parts.map(function (p, i) { return '<span class="blank-ans"><em>空' + (i + 1) + "</em>" + esc(p) + "</span>"; }).join("");
+        return parts.map(function (p, i) { return '<span class="blank-ans"><em>' + esc(blankLabel(q, i)) + "</em>" + esc(p) + "</span>"; }).join("");
       }
       return esc(parts[0] || q.answer || "");
     }
@@ -598,7 +613,7 @@
   function subjectBtnsHTML() {
     return visibleSubjects().map(function (s) {
       var label = shortSubName(s);
-      var glyph = s.id === "linux-review-100" ? "terminal" : s.extra ? "school" : s.topicLabel === "章节" ? "book" : s.topics ? "target" : "network";
+      var glyph = s.id === "linux-review-100" ? "terminal" : s.id === "ncre3-network" ? "network" : s.extra ? "school" : s.topicLabel === "章节" ? "book" : s.topics ? "target" : "network";
       return menuOption("sid", s.id, label, s.id === App.subject.id, s.questions.length, glyph);
     }).join("");
   }
@@ -620,6 +635,7 @@
   function roundKey() {
     var p = App.practice;
     var parts = [p.type, p.topic, p.kw];
+    if (p.source !== "ALL") parts.push("source:" + p.source);
     if (practiceScope() !== "ALL") parts.push(practiceScope());
     if (p.reviewIds) parts.push("exam");
     return JSON.stringify(parts);
@@ -628,6 +644,8 @@
     var p = App.practice;
     round.type = p.type;
     round.topic = p.topic;
+    if (p.source !== "ALL") round.source = p.source;
+    else delete round.source;
     round.kw = p.kw;
     round.scope = practiceScope();
     round.active = true;
@@ -641,6 +659,7 @@
     p.mode = resume && Object.hasOwn(SCOPES, saved.scope) && saved.scope !== "ALL" ? saved.scope : p.order;
     p.type = resume && App.subject.questions.some(function (q) { return q.type === saved.type; }) ? saved.type : "ALL";
     p.topic = resume && (App.subject.topics || []).some(function (t) { return t.id === saved.topic; }) ? saved.topic : "ALL";
+    p.source = resume && (App.subject.sources || []).some(function (v) { return v.id === saved.source; }) ? saved.source : "ALL";
     p.kw = resume && typeof saved.kw === "string" ? saved.kw : "";
     p.reviewIds = resume && p.mode === "WRONG" && Array.isArray(saved.reviewIds) ? new Set(saved.reviewIds) : null;
     p.cheatOpen = false;
@@ -673,7 +692,7 @@
     if (p.order === "RANDOM" && s.random && s.random.seed === p.randomSeed) {
       rememberFilters(s.random);
       s.random.positions[roundKey()] = q.id;
-    } else if (p.mode === "SEQUENCE" && p.type === "ALL" && p.topic === "ALL" && !p.kw) {
+    } else if (p.mode === "SEQUENCE" && p.type === "ALL" && p.topic === "ALL" && p.source === "ALL" && !p.kw) {
       s.index = p.idx;
     } else {
       return;
@@ -749,11 +768,15 @@
   var searchCache = new WeakMap();
   function matchesKeyword(q, keyword) {
     if (!keyword) return true;
+    if (q.sourceKey && /^#[a-z]\d+(?:-\d+)?$/i.test(keyword)) {
+      var code = q.sourceKey.toLowerCase(), key = keyword.slice(1).toLowerCase();
+      return code === key || code.startsWith(key + "-");
+    }
     if (!searchCache.has(q)) {
       var extra = q.type === "CASE" || q.type === "FILL_BLANK" ? plain(q.answer) : "";
       var coach = q.coach ? [q.coach.tag, q.coach.diag, q.coach.tip].join(" ") : "";
       var options = q.options.map(function (o) { return plain(o.value); }).join(" ");
-      searchCache.set(q, [q.topicName, plain(q.caseStem), plain(q.stem), options, extra, coach, plain(q.explanation)].join(" ").toLowerCase());
+      searchCache.set(q, [q.sourceKey, q.sourceName, q.topicName, (q.fillLabels || []).join(" "), plain(q.caseStem), plain(q.stem), options, extra, coach, plain(q.explanation)].join(" ").toLowerCase());
     }
     return searchCache.get(q).includes(keyword);
   }
@@ -762,7 +785,7 @@
     var p = App.practice, s = cur(), scope = practiceScope(), keyword = p.kw.toLowerCase();
     var wrong = new Set(s.wrong), fav = new Set(s.fav);
     var scopes = { ALL: 0, UNANSWERED: 0, WRONG: 0, FAV: 0 };
-    var types = { ALL: 0 }, topics = { ALL: 0 };
+    var types = { ALL: 0 }, topics = { ALL: 0 }, sources = { ALL: 0 };
     var list = [];
     App.subject.questions.forEach(function (q) {
       if (!Object.hasOwn(types, q.type)) types[q.type] = 0;
@@ -771,6 +794,11 @@
       var inTopic = p.topic === "ALL" || p.topic === q.topicId;
       var inScope = scope === "ALL" || (scope === "WRONG" && wrong.has(q.id) && (!p.reviewIds || p.reviewIds.has(q.id)))
         || (scope === "UNANSWERED" && !s.answers[q.id]) || (scope === "FAV" && fav.has(q.id));
+      if (inScope && inType && inTopic && q.sourceId) {
+        sources.ALL++;
+        sources[q.sourceId] = (sources[q.sourceId] || 0) + 1;
+      }
+      if (p.source !== "ALL" && p.source !== q.sourceId) return;
       if (inType && inTopic) {
         scopes.ALL++;
         if (!s.answers[q.id]) scopes.UNANSWERED++;
@@ -784,7 +812,7 @@
         if (q.topicId) topics[q.topicId] = (topics[q.topicId] || 0) + 1;
       }
     });
-    return { list: list, scopes: scopes, types: types, topics: topics };
+    return { list: list, scopes: scopes, types: types, topics: topics, sources: sources };
   }
   function buildList(reset, keepCurrent, passive) {
     var p = App.practice, current = p.list[p.idx];
@@ -808,7 +836,7 @@
     App.practice.list = list;
     if (reset && p.order !== "RANDOM") {
       App.practice.idx = 0;
-      if (App.practice.mode === "SEQUENCE" && !App.practice.kw && App.practice.type === "ALL" && App.practice.topic === "ALL") {
+      if (p.mode === "SEQUENCE" && !p.kw && p.type === "ALL" && p.topic === "ALL" && p.source === "ALL") {
         var saved = s.index || 0;
         if (saved > 0 && saved < list.length) App.practice.idx = saved;
       }
@@ -836,6 +864,7 @@
       var src = u.indexOf("img/") === 0 ? new URL(u, document.baseURI).href : u;
       return "\n![](" + src + ")\n";
     });
+    s = s.replace(/<\/(?:td|th)>\s*(?=<(?:td|th)\b)/gi, " ｜ ");
     s = s.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n").replace(/<[^>]+>/g, "");
     s = s.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
     return s.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
@@ -853,14 +882,17 @@
     var list = App.practice.list;
     var head = "# " + App.subject.name + " · " + list.length + " 题\n\n生成时间：" + new Date().toLocaleString() + "\n\n";
     var body = list.map(function (q, i) {
-      var out = "## " + (i + 1) + ". #" + (q.num || "") + " [" + (TYPES[q.type] || q.type) + "]" + (q.topicName ? " [" + q.topicName + "]" : "") + "\n\n";
+      var out = "## " + (i + 1) + ". #" + (q.num || "") + " [" + (TYPES[q.type] || q.type) + "]" + (q.topicName ? " [" + q.topicName + "]" : "") + (q.sourceKey ? " [" + [q.sourceName, q.sourceKey].filter(Boolean).join(" · ") + "]" : "") + "\n\n";
       if (q.caseStem) out += "> " + mdOf(q.caseStem).split("\n").join("\n> ") + "\n\n";
       out += mdOf(q.stem) + "\n\n";
       if (q.type === "DRAG") {
         out += "**答案：** " + (dragPairsDisplay(q.answer) || plain(q.answerDisplay || q.answer)) + "\n\n";
       } else if (q.type === "FILL_BLANK") {
         var parts = fillParts(q);
-        out += "**答案：** " + (parts.length > 1 ? parts.map(function (p, k) { return "空" + (k + 1) + ": " + p; }).join(" ｜ ") : (parts[0] || q.answer || "")) + "\n\n";
+        if (q.fillLabels) out += parts.map(function (_, k) { return "- " + blankLabel(q, k) + " ____"; }).join("\n") + "\n\n";
+        out += "**答案：** " + (parts.length > 1 || q.fillLabels ? parts.map(function (p, k) {
+          return (q.fillLabels ? blankLabel(q, k) : "空" + (k + 1)) + ": " + p;
+        }).join(" ｜ ") : (parts[0] || q.answer || "")) + "\n\n";
       } else if (q.type === "CASE") {
         out += "**参考回答要点：**\n\n" + String(q.answer || "").trim() + "\n\n";
       } else {
@@ -1021,6 +1053,14 @@
         active: p.topic !== "ALL", hint: selected.title
       });
     }
+    var sources = "";
+    if (App.subject.sources) {
+      var sourceOptions = [{ id: "ALL", name: "全部来源", short: "来源" }].concat(App.subject.sources);
+      var currentSource = sourceOptions.find(function (v) { return v.id === p.source; }) || sourceOptions[0];
+      sources = picker("source", "题目来源", currentSource.short || currentSource.name, sourceOptions.map(function (v) {
+        return menuOption("source", v.id, v.name, v.id === p.source, filters.sources[v.id] || 0, null, v.detail);
+      }).join(""), { active: p.source !== "ALL", hint: currentSource.name });
+    }
     var order = [
       menuOption("mode", "SEQUENCE", "顺序", p.order === "SEQUENCE", null, "list", "按原题号排列"),
       menuOption("mode", "RANDOM", "乱序", p.order === "RANDOM", null, "shuffle", "记住这轮题序和位置"),
@@ -1031,7 +1071,7 @@
       + '<div class="filter-controls">'
       + picker("scope", "练习范围", p.reviewIds ? "本次考试错题" : (scope === "ALL" ? "练习范围" : SCOPES[scope]), scopes, {active: scope !== "ALL"})
       + picker("type", "题型", TYPES[p.type] || "题型", types, {active: p.type !== "ALL"})
-      + topics + '</div><div class="practice-options">'
+      + topics + sources + '</div><div class="practice-options">'
       + picker("order", "出题顺序", ORDERS[p.order], order, { glyph: { SEQUENCE: "list", RANDOM: "shuffle", WEAK: "weak" }[p.order], active: p.order !== "SEQUENCE" })
       + (stats.total ? accuracyHTML(stats) : "")
       + '<button type="button" data-act="recite" role="switch" aria-checked="' + p.recite + '" aria-label="背题模式" class="recite-switch" title="背题模式，随题显示答案和解析">'
@@ -1075,7 +1115,7 @@
       var i = start + position;
       var r = s.answers[q.id], current = i === p.idx;
       var cls = r ? (r.correct ? "ok" : "no") : "";
-      var source = q.sourceNumber || i + 1 !== q.num ? "，" + sourceLabel(q) : "";
+      var source = q.sourceKey || q.sourceNumber || i + 1 !== q.num ? "，" + sourceLabel(q) : "";
       var label = "第 " + (i + 1) + " 题" + esc(source) + (r ? (r.correct ? "，正确" : "，错误") : "，未答");
       return '<button type="button" class="' + cls + (current ? " cur" : "") + '" data-jump="' + i + '" aria-label="' + label
         + '" title="' + label + '"' + (current ? ' aria-current="step"' : '') + '>' + (i + 1) + '</button>';
@@ -1176,15 +1216,16 @@
         var slotsHTML = parts.map(function (target, i) {
           var v = vals[i] || "";
           var sc = "fillslot";
-          if (judged) sc += (matchOneBlank(v, target, q.fillAliases && q.fillAliases[i]) ? " ok" : " no");
-          return '<div class="' + sc + '"><label for="fillBlank_' + i + '">空 ' + (i + 1) + "</label>"
-            + '<input id="fillBlank_' + i + '" class="fill-blank-inp" data-blank-idx="' + i + '" enterkeyhint="' + (i < parts.length - 1 ? "next" : "done") + '" placeholder="填入第 ' + (i + 1) + ' 空"' + fillInputAttrs(q)
+          if (judged) sc += (matchOneBlank(v, target, q.fillAliases && q.fillAliases[i], q.fillIgnoreCase) ? " ok" : " no");
+          return '<div class="' + sc + '"><label for="fillBlank_' + i + '">' + esc(blankLabel(q, i)) + "</label>"
+            + '<input id="fillBlank_' + i + '" class="fill-blank-inp" data-blank-idx="' + i + '" enterkeyhint="' + (i < parts.length - 1 ? "next" : "done") + '" placeholder="' + (q.fillLabels ? "填写答案" : "填入第 " + (i + 1) + " 空") + '"' + fillInputAttrs(q)
             + (judged ? " disabled" : "") + ' value="' + esc(v) + '"></div>';
         }).join("");
-        opts = '<div class="fillmulti"><div class="fillmulti-grid">' + slotsHTML + '</div></div>';
+        opts = '<div class="fillmulti"><div class="fillmulti-grid' + (q.fillLabels ? ' labeled' : '') + '">' + slotsHTML + '</div></div>';
       } else {
-        var inpCls = judged ? (matchOneBlank(vals[0], parts[0], q.fillAliases && q.fillAliases[0]) ? "ok" : "no") : "";
-        opts = '<div class="fillrow"><input id="fillInput" class="' + inpCls + '" enterkeyhint="done" placeholder="' + (q.fillAliases ? "填入答案，区分大小写" : "填入答案后回车") + '"' + fillInputAttrs(q)
+        var inpCls = judged ? (matchOneBlank(vals[0], parts[0], q.fillAliases && q.fillAliases[0], q.fillIgnoreCase) ? "ok" : "no") : "";
+        var fillHint = q.fillLabels ? blankLabel(q, 0) : q.fillAliases && !q.fillIgnoreCase ? "填入答案，区分大小写" : "填入答案后回车";
+        opts = '<div class="fillrow"><input id="fillInput" class="' + inpCls + '" enterkeyhint="done" placeholder="' + esc(fillHint) + '"' + fillInputAttrs(q)
           + (judged ? " disabled" : "") + ' aria-label="填写答案" value="' + esc(vals[0] || "") + '"></div>';
       }
     } else if (q.type === "CASE") {
@@ -1270,7 +1311,11 @@
 
     var p = App.practice;
     var meta = '<h1>第 ' + (p.idx + 1) + ' 题</h1><span class="qtype-label">' + esc(TYPES[q.type] || q.type) + '</span>';
-    if (q.sourceNumber && q.topicName) {
+    if (q.sourceKey) {
+      meta += '<span class="source-number source-file" title="' + esc(sourceLabel(q)) + '">'
+        + (p.topic === "ALL" ? '<span>' + esc(q.topicName) + ' · </span>' : '')
+        + esc([q.sourceName, q.sourceKey].filter(Boolean).join(" · ")) + '</span>';
+    } else if (q.sourceNumber && q.topicName) {
       var source = sourceLabel(q);
       var chapter = p.topic === "ALL" ? esc(q.topicName) : "";
       var original = q.sourceNumber !== p.idx + 1 ? "原卷第 " + q.sourceNumber + " 题" : "";
@@ -1301,7 +1346,7 @@
   function practiceHTML() {
     var p = App.practice, q = p.list[p.idx];
     var stats = answerStats(p.list);
-    var emptyLabel = p.kw ? "没有找到匹配的题目" : (p.type !== "ALL" || p.topic !== "ALL") ? "当前筛选下没有题目"
+    var emptyLabel = p.kw ? "没有找到匹配的题目" : (p.type !== "ALL" || p.topic !== "ALL" || p.source !== "ALL") ? "当前筛选下没有题目"
       : p.reviewIds ? "本次考试的错题已全部订正" : p.mode === "WRONG" ? "错题本里暂时没有题目"
       : p.mode === "FAV" ? "还没有收藏题目" : p.mode === "UNANSWERED" ? "这门科目的题目已全部作答" : "暂无可练习的题目";
     var content = q ? cardHTML(q) + answerActions(q)
@@ -1498,7 +1543,7 @@
         var v = (inputs[i].value || "").trim();
         if (!v) {
           inputs[i].focus();
-          toast("请先填写第 " + (i + 1) + " 空");
+          toast(q.fillLabels ? "请先填写" + blankLabel(q, i) : "请先填写第 " + (i + 1) + " 空");
           return;
         }
         vals.push(v);
@@ -1955,6 +2000,7 @@
     }
     if (opts.type) App.practice.type = opts.type;
     if (opts.topic) App.practice.topic = opts.topic;
+    App.practice.source = opts.source || "ALL";
     if (typeof opts.kw === "string") {
       App.practice.kw = opts.kw;
       $("#search").value = opts.kw;
@@ -2051,7 +2097,7 @@
       return;
     }
 
-    var t = e.target.closest ? e.target.closest("[data-act],[data-mode],[data-type],[data-topic],[data-pick],[data-jump],[data-toggle],[data-num],[data-self],button[data-view],[data-sid],[data-start],[data-practice-type],[data-range],.lightbox,.modal-wrap") : null;
+    var t = e.target.closest ? e.target.closest("[data-act],[data-mode],[data-type],[data-topic],[data-source],[data-pick],[data-jump],[data-toggle],[data-num],[data-self],button[data-view],[data-sid],[data-start],[data-practice-type],[data-range],.lightbox,.modal-wrap") : null;
     if (!t) return;
     if (t.closest(".pick-menu")) closeMenus();
 
@@ -2148,9 +2194,9 @@
       return;
     }
     var p = App.practice;
-    var mode = t.dataset.mode, type = t.dataset.type, topic = t.dataset.topic;
+    var mode = t.dataset.mode, type = t.dataset.type, topic = t.dataset.topic, sourceId = t.dataset.source;
     if (mode === "EXAM_WRONG") return;
-    if (mode || type || topic) {
+    if (mode || type || topic || sourceId) {
       if (mode && ORDERS[mode]) {
         if (mode === p.order) return;
         if (practiceScope() === "ALL") p.mode = mode;
@@ -2162,6 +2208,9 @@
       } else if (type) {
         if (type === p.type) return;
         p.type = type;
+      } else if (sourceId) {
+        if (sourceId === p.source) return;
+        p.source = sourceId;
       } else {
         if (topic === p.topic) return;
         p.topic = topic;
@@ -2444,7 +2493,7 @@
 
   App.util = {
     $: $, $all: $all, esc: esc, plain: plain, answerLetters: answerLetters, sourceLabel: sourceLabel, normText: normText,
-    fillParts: fillParts, fillInputAttrs: fillInputAttrs, matchOneBlank: matchOneBlank, extractFillValues: extractFillValues,
+    fillParts: fillParts, fillInputAttrs: fillInputAttrs, blankLabel: blankLabel, matchOneBlank: matchOneBlank, extractFillValues: extractFillValues,
     parseDragPairs: parseDragPairs, dragAnswerMap: dragAnswerMap, pickedToDragMap: pickedToDragMap,
     dragMapToPicked: dragMapToPicked, dragPairsDisplay: dragPairsDisplay, stemForDisplay: stemForDisplay,
     renderDragBoard: renderDragBoard, renderDragAnswerBoard: renderDragAnswerBoard, nextEmptySlot: nextEmptySlot,

@@ -6,7 +6,7 @@
   var timer = null;
   var examAutoTimer = null;
   var pendingReminder = "";
-  var cfg = { count: null, minutes: null, types: null, shuffle: null };
+  var cfg = { count: null, minutes: null, types: null, shuffle: null, source: "ALL" };
   var examDragSel = { left: null, slot: null };
   var icon = U.icon;
   var AUTO_TYPES = ["SINGLE", "MULTIPLE", "JUDGE", "FILL_BLANK", "DRAG"];
@@ -68,6 +68,10 @@
     if (examAutoTimer) { clearTimeout(examAutoTimer); examAutoTimer = null; }
   }
   function cfgState() {
+    if (cfg.sid !== App.subject.id) {
+      cfg.sid = App.subject.id;
+      cfg.source = "ALL";
+    }
     if (!cfg.types) {
       cfg.types = AUTO_TYPES.slice();
       cfg.count = App.settings.examCount;
@@ -123,8 +127,23 @@
   }
 
   /* ============ 配置 ============ */
+  function sourcePool(c) {
+    if (c.source === "ALL") return App.subject.questions;
+    return App.subject.questions.filter(function (q) { return q.sourceId === c.source; });
+  }
   function examPool(c) {
-    return App.subject.questions.filter(function (q) { return c.types.indexOf(q.type) >= 0; });
+    return sourcePool(c).filter(function (q) { return c.types.indexOf(q.type) >= 0; });
+  }
+  function examSources(c) {
+    if (!App.subject.sources) return "";
+    var options = [{ id: "ALL", name: "全部来源" }].concat(App.subject.sources);
+    var buttons = options.map(function (source) {
+      var on = c.source === source.id;
+      return '<button data-esource="' + U.esc(source.id) + '" aria-pressed="' + on + '" class="' + (on ? 'on' : '') + '">'
+        + icon("check") + U.esc(source.name) + '</button>';
+    }).join("");
+    return '<div class="exam-types"><div class="exam-types-label"><h3>题目来源</h3></div>'
+      + '<div id="cfgSources" role="group" aria-label="题目来源">' + buttons + '</div></div>';
   }
   function paperSummary(c, poolSize) {
     return "本卷 " + Math.min(c.count, poolSize) + " 题 · " + (c.minutes ? c.minutes + " 分钟" : "不限时");
@@ -187,7 +206,7 @@
       watchPending(pending);
       var c = cfgState();
       var counts = {};
-      App.subject.questions.forEach(function (q) { counts[q.type] = (counts[q.type] || 0) + 1; });
+      sourcePool(c).forEach(function (q) { counts[q.type] = (counts[q.type] || 0) + 1; });
       var types = AUTO_TYPES.filter(function (t) { return counts[t]; });
       if (!types.some(function (t) { return c.types.includes(t); })) c.types = AUTO_TYPES.slice();
       var chips = types.map(function (t) {
@@ -200,6 +219,7 @@
       return '<div class="config exam-config">' + resumeHTML(pending)
         + '<div class="exam-setup"><section class="card exam-setup-main">'
         + '<header><h2>组卷设置</h2><p>' + U.esc(App.subject.name) + ' · 共 ' + App.subject.questions.length + ' 题</p></header>'
+        + examSources(c)
         + '<div class="exam-types"><div class="exam-types-label"><h3>考试题型</h3>'
         + '<span>可选 ' + poolSize + ' 题</span></div>'
         + '<div id="cfgTypes" role="group" aria-label="考试题型，可多选">' + chips + '</div></div>'
@@ -245,14 +265,14 @@
       var parts = U.fillParts(q);
       var vals = U.extractFillValues(picked, parts.length);
       if (parts.length > 1) {
-        opts = '<div class="fillmulti"><div class="fillmulti-grid">'
+        opts = '<div class="fillmulti"><div class="fillmulti-grid' + (q.fillLabels ? ' labeled' : '') + '">'
           + parts.map(function (_, i) {
-            return '<div class="fillslot"><label for="examFill_' + i + '">空 ' + (i + 1) + "</label>"
-              + '<input id="examFill_' + i + '" class="exam-fill-inp" data-blank-idx="' + i + '" enterkeyhint="' + (i < parts.length - 1 ? "next" : "done") + '" placeholder="第 ' + (i + 1) + ' 空"' + U.fillInputAttrs(q) + ' value="' + U.esc(vals[i] || "") + '"></div>';
+            return '<div class="fillslot"><label for="examFill_' + i + '">' + U.esc(U.blankLabel(q, i)) + "</label>"
+              + '<input id="examFill_' + i + '" class="exam-fill-inp" data-blank-idx="' + i + '" enterkeyhint="' + (i < parts.length - 1 ? "next" : "done") + '" placeholder="' + (q.fillLabels ? "填写答案" : "第 " + (i + 1) + " 空") + '"' + U.fillInputAttrs(q) + ' value="' + U.esc(vals[i] || "") + '"></div>';
           }).join("")
           + '</div></div>';
       } else {
-        var hint = q.fillAliases ? "输入答案（区分大小写）" : "输入答案（忽略大小写及空格）";
+        var hint = q.fillLabels ? U.esc(U.blankLabel(q, 0)) : q.fillIgnoreCase ? "输入答案" : q.fillAliases ? "输入答案（区分大小写）" : "输入答案（忽略大小写及空格）";
         opts = '<div class="fillrow"><input id="examFill" class="exam-fill-inp" data-blank-idx="0" enterkeyhint="done" aria-label="' + hint + '" placeholder="' + hint + '"' + U.fillInputAttrs(q) + ' value="' + U.esc(vals[0] || "") + '"></div>';
       }
     } else {
@@ -492,7 +512,15 @@
     if (q.type === "DRAG") {
       return stem + U.renderDragAnswerBoard(q, x.pickedArr, { shuffle: true, leftOrder: x.order });
     }
-    if (q.type === "FILL_BLANK") return stem;
+    if (q.type === "FILL_BLANK") {
+      if (!q.fillLabels) return stem;
+      var answers = U.extractFillValues(x.pickedArr, q.fillLabels.length);
+      return stem + '<div class="review-opts">' + U.fillParts(q).map(function (part, i) {
+        var ok = U.matchOneBlank(answers[i], part, q.fillAliases && q.fillAliases[i], q.fillIgnoreCase);
+        return '<div class="review-opt ' + (ok ? 'ok' : 'no') + '"><span>' + U.esc(U.blankLabel(q, i)) + '　'
+          + U.esc(answers[i] || "未填") + (ok ? "" : " → " + U.esc(part)) + '</span>' + icon(ok ? "check" : "wrong") + '</div>';
+      }).join("") + '</div>';
+    }
     var rightSet = U.answerLetters(q.answer);
     return stem + '<div class="review-opts">' + x.order.map(function (oi, i) {
       var o = q.options[oi];
@@ -503,12 +531,12 @@
     }).join("") + '</div>';
   }
   function reviewDetail(x) {
-    var original = x.q.sourceNumber && x.right !== x.q.answer ? U.answerLetters(x.q.answer).join("、") : "";
+    var original = (x.q.sourceNumber || (x.q.sourceKey && x.q.type === "SINGLE")) && x.right !== x.q.answer ? U.answerLetters(x.q.answer).join("、") : "";
     var html = '<article class="review"><header><span class="pill">第 ' + x.position + ' 题</span>'
       + '<span>' + U.TYPES[x.q.type] + ' · ' + U.esc(U.sourceLabel(x.q)) + '</span>'
-      + (x.blank ? '<span class="mine blank">未作答</span>' : '<span class="mine">你的答案 ' + U.esc(x.mine || "（空）") + '</span>')
-      + '<span class="right">正确答案 ' + U.esc(x.right) + '</span>'
-      + (original ? '<small class="orig-tag">原卷答案 ' + U.esc(original) + '</small>' : '') + '</header>'
+      + (x.blank ? '<span class="mine blank">未作答</span>' : x.q.fillLabels ? '' : '<span class="mine">你的答案 ' + U.esc(x.mine || "（空）") + '</span>')
+      + (x.q.fillLabels ? '<span>逐空核对</span>' : '<span class="right">正确答案 ' + U.esc(x.right) + '</span>')
+      + (original ? '<small class="orig-tag">' + (x.q.sourceNumber ? "原卷答案 " : "原题答案 ") + U.esc(original) + '</small>' : '') + '</header>'
       + (x.q.caseStem ? '<div class="casebox">' + x.q.caseStem + '</div>' : '')
       + reviewBodyHTML(x)
       + (x.q.coach && U.coachHTML ? U.coachHTML(x.q) : "")
@@ -718,15 +746,23 @@
   document.addEventListener("click", function (e) {
     // 放大选项图片时，公共灯箱已经处理点击，不要把它记成作答。
     if (e.defaultPrevented) return;
-    var t = e.target.closest ? e.target.closest("[data-etype],[data-act],[data-epick],[data-exjump],[data-toggle]") : null;
+    var t = e.target.closest ? e.target.closest("[data-etype],[data-esource],[data-act],[data-epick],[data-exjump],[data-toggle]") : null;
     if (!t || !t.closest(".exam-config,.exam-run,.exam-result")) return;
     var c = cfgState();
 
+    var source = t.getAttribute("data-esource");
+    if (source) {
+      if (source !== c.source) {
+        c.source = source;
+        App.render();
+      }
+      return;
+    }
     var et = t.getAttribute("data-etype");
     if (et) {
       var i = c.types.indexOf(et);
       var avail = AUTO_TYPES.filter(function (x) {
-        return App.subject.questions.some(function (q) { return q.type === x; });
+        return sourcePool(c).some(function (q) { return q.type === x; });
       });
       var activeVis = avail.filter(function (x) { return c.types.indexOf(x) >= 0; });
       if (i >= 0) { if (activeVis.length <= 1) { U.toast("至少留一个题型"); return; } c.types.splice(i, 1); }

@@ -70,6 +70,7 @@ for (const f of files) {
   const p = path.join(DATA, f);
   const j = JSON.parse(await fs.readFile(p, "utf8"));
   const qs = [];
+  const sourceNames = new Map((j.sources || []).map((source) => [source.id, source.name]));
   for (const q of j.questions || []) {
     const options = parseOptions(q.optionsZh && q.optionsZh !== "[]" ? q.optionsZh : q.optionsEn);
     let stem = q.contentZh || q.contentEn || "";
@@ -94,8 +95,16 @@ for (const f of files) {
     };
     if (q.topicId) item.topicId = q.topicId;
     if (q.topicName) item.topicName = q.topicName;
+    if (q.sourceKey) item.sourceKey = q.sourceKey;
+    if (sourceNames.size) {
+      if (!sourceNames.has(q.sourceId)) throw new Error(f + " 缺少有效题目来源 #" + q.questionNumber);
+      item.sourceId = q.sourceId;
+      item.sourceName = sourceNames.get(q.sourceId);
+    }
     if (Number.isInteger(q.sourceNumber) && q.sourceNumber > 0) item.sourceNumber = q.sourceNumber;
     if (q.type === "FILL_BLANK" && Array.isArray(q.fillAliases)) item.fillAliases = q.fillAliases;
+    if (q.type === "FILL_BLANK" && q.fillIgnoreCase) item.fillIgnoreCase = true;
+    if (q.type === "FILL_BLANK" && Array.isArray(q.fillLabels)) item.fillLabels = q.fillLabels;
     if (q.reverseStem) item.reverseStem = true;
     if (q.firstStatus) item.firstStatus = q.firstStatus;
     if (q.firstPicked !== undefined) item.firstPicked = q.firstPicked;
@@ -113,6 +122,7 @@ for (const f of files) {
     questions: qs,
   };
   if (Array.isArray(j.topics) && j.topics.length) sub.topics = j.topics;
+  if (sourceNames.size) sub.sources = j.sources;
   if (j.topicLabel) sub.topicLabel = j.topicLabel;
   if (typeof j.sortOrder === "number") sub.sortOrder = j.sortOrder;
   subjects.push(sub);

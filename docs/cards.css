@@ -260,6 +260,45 @@ html.dark :is(.stem, .expl, .ansline, .opt .v, .drag-crop) img {
 .fillrow input:disabled, .fillslot input:disabled { -webkit-text-fill-color: currentColor; opacity: 1; }
 .fillmulti { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .fillmulti-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; }
+.fillmulti-grid.labeled { grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px), 1fr)); }
+.labeled .fillslot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.labeled .fillslot label { white-space: normal; }
+.labeled .fillslot input { scroll-margin-block: 136px 112px; }
+.question-table {
+  display: block;
+  max-width: 100%;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  font-size: calc(14px + var(--fs, 0px));
+  line-height: 1.55;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
+}
+.question-table table { width: 100%; border-spacing: 0; }
+.question-table :is(td, th) { padding: 8px 12px; white-space: nowrap; }
+.question-table th { background: var(--surface-high); font-weight: 550; }
+.question-table td { border-top: 1px solid var(--line); }
+.question-table .focus-row { background: var(--accent-soft); color: var(--accent-ink); }
+@media (max-width: 560px) {
+  .question-table :is(td, th) { padding: 8px 7px; }
+  .question-table { font-size: calc(13px + var(--fs, 0px)); }
+}
+.question-output {
+  display: block;
+  white-space: pre-wrap;
+  font: calc(14px + var(--fs, 0px))/1.6 Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.stem .question-output, .qtext .question-output {
+  margin: 10px 0;
+  background: var(--surface-high);
+  border-radius: 12px;
+  padding: 12px 16px;
+}
 .fillmulti-foot button { order: 1; margin-left: auto; }
 
 /* 配对题。裁片由原图的百分比偏移得到，不能把它拉伸到整行高。 */
@@ -788,6 +827,7 @@ html.dark :is(.stem, .expl, .ansline, .opt .v, .drag-crop) img {
 .practice-main .meta h1 { font-size:20px; line-height:1.4; font-weight:560; color:var(--ink); letter-spacing:.01em; }
 .qtype-label { padding:4px 10px; border-radius:8px; font-size:13px; color:var(--accent-ink); background:color-mix(in srgb,var(--accent-soft) 55%,var(--panel)); }
 .source-number { font-size:13px; color:var(--muted); }
+.card .stem img.topology { width: min(100%, 740px); max-height: none; object-fit: contain; }
 .origin-note { font-size:13px; color:var(--muted); line-height:1.65; }
 @container question (max-width:550px) { .source-file > span { display:none; } }
 .practice-main .toolrow .fav-btn { width:40px; height:40px; min-height:40px; color:var(--muted); padding:0; }
