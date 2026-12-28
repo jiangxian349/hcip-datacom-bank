@@ -51,4 +51,4 @@
 
 修改 `data/` 下的科目 JSON 后，运行 `node build.mjs`、`node verify-clean.mjs`、`node verify-ncre3.mjs` 和 `node verify-update.mjs`。将源数据、`docs/` 中构建好的题库、图片和程序一同提交到 `main` 即可发布，无需手动维护版本号。各科原文核对方式见[使用说明](使用说明.md#八更新题库)。
 
-当 GitHub 接口限流时，更新器会改用 `docs/update-index.json`。在仓库根目录运行 `node build.mjs` 会自动生成这份清单。仅改程序时，提交前运行 `node update-index.mjs` 即可同步清单。
+当 GitHub 接口限流或原始文件域名不可用时，更新器可使用 GitHub Pages 上的备用清单和逐文件压缩包。在仓库根目录运行 `node build.mjs` 会自动生成 `docs/update-index.json` 和 `docs/updates/`。仅改程序时，提交前运行 `node update-index.mjs`，将生成的改动一并提交。

@@ -1,6 +1,7 @@
 // 在发布目录生成备用清单。正常更新直接读取 GitHub 提交，无需发布者填写版本号。
 import fs from "node:fs/promises";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { ROOT, WEB_DIR } from "./paths.mjs";
 import { fileKind, gitHash } from "./update-files.mjs";
 
@@ -15,6 +16,12 @@ for (const folder of ["", "data/", "docs/", "docs/img/"]) {
       data = Buffer.from(data.toString().replaceAll("\r\n", "\n"));
     }
     files.push([name, gitHash(data), data.length]);
+    // Pages 只发布 docs。把网页目录以外的公开文件逐个压缩，仍可只下载变动项。
+    if (!name.startsWith("docs/")) {
+      const target = path.join(ROOT, "docs", "updates", name + ".gz");
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, gzipSync(data, { level: 9 }));
+    }
   }
 }
 files.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);

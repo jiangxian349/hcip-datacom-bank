@@ -4,6 +4,7 @@ import http from "node:http";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
+import { gunzipSync } from "node:zlib";
 import { gitHash, inspectFiles, installFiles, recoverUpdate } from "./update-files.mjs";
 
 const REPO = "jiangxian349/hcip-datacom-bank";
@@ -91,23 +92,28 @@ async function latest() {
 }
 
 function fileDownloader(release, published) {
-  let rawAvailable = true;
+  let rawAvailable = !published?.fromPages;
   return async file => {
     if (published && file.name === INDEX) return published.data;
     const remote = file.name.split("/").map(encodeURIComponent).join("/");
     const raw = release.index ? RAW + "/main/" + remote + "?v=" + file.sha : RAW + "/" + release.sha + "/" + remote;
-    const sources = [];
-    if (remote.startsWith("docs/")) sources.push(PAGES + remote.slice(5) + "?v=" + file.sha);
-    sources.push(API + "/git/blobs/" + file.sha);
+    const compressed = !remote.startsWith("docs/");
+    const pages = PAGES + (compressed ? "updates/" + remote + ".gz" : remote.slice(5)) + "?v=" + file.sha;
+    const sources = [pages, API + "/git/blobs/" + file.sha];
     // 当前网络若连不上 Raw，后面的文件先走 Pages 或仓库的 Git Blob 接口。
     if (rawAvailable) sources.unshift(raw);
     else sources.push(raw);
     for (const url of sources) {
       try {
-        const data = await download(url, file.size, url === sources.at(-1) ? 1 : 0);
+        const limit = url === pages ? file.size + 65536 : file.size;
+        let data = await download(url, limit, url === sources.at(-1) || (url === pages && published?.fromPages) ? 1 : 0);
         if (url === raw) rawAvailable = true;
+        if (url === pages && compressed && data[0] === 0x1f && data[1] === 0x8b) {
+          try { data = gunzipSync(data, { maxOutputLength: file.size }); }
+          catch { continue; }
+        }
         // Pages 可能还在部署，不能用旧文件替代已经确认的版本。
-        if (url.startsWith(PAGES) && gitHash(data) !== file.sha) continue;
+        if (url === pages && gitHash(data) !== file.sha) continue;
         return data;
       } catch (error) {
         if (!(error instanceof Unavailable)) throw error;
@@ -119,14 +125,17 @@ function fileDownloader(release, published) {
 }
 
 // 共享网络用尽匿名 API 配额时，仍可用同一仓库随版本发布的文件清单。
-async function publishedIndex() {
+async function publishedIndex(preferPages = false) {
   const suffix = "?t=" + Date.now();
   const limit = 4 * 1024 * 1024;
-  let data;
-  try { data = await download(RAW + "/main/" + INDEX + suffix, limit); }
+  const pages = PAGES + "update-index.json" + suffix;
+  const raw = RAW + "/main/" + INDEX + suffix;
+  let data, fromPages = preferPages;
+  try { data = await download(fromPages ? pages : raw, limit); }
   catch (error) {
     if (!(error instanceof Unavailable)) throw error;
-    data = await download(PAGES + "update-index.json" + suffix, limit);
+    fromPages = !fromPages;
+    data = await download(fromPages ? pages : raw, limit, 1);
   }
   const { date, files } = JSON.parse(data);
   if (!Array.isArray(files) || !Number.isFinite(Date.parse(date))) throw new Error("GitHub 备用更新清单不完整。");
@@ -134,7 +143,7 @@ async function publishedIndex() {
   const entries = files.concat([[INDEX, release.sha, data.length]]).map(([path, sha, size]) => ({
     type: "blob", mode: "100644", path, sha, size,
   }));
-  return { release, entries, data };
+  return { release, entries, data, fromPages };
 }
 
 async function snapshot(cached) {
@@ -169,7 +178,7 @@ export function createUpdater(root, webDir) {
         report("checking");
         if (action === "check") {
           plan = null;
-          const { release, entries } = await snapshot(cached);
+          const { release, entries, fromPages } = await snapshot(cached);
           if (!release.index) cached = { release, entries };
           report("comparing");
           const files = await inspectFiles(root, webDir, entries, release.index ? release.date : null);
@@ -179,7 +188,7 @@ export function createUpdater(root, webDir) {
             summary[f.kind]++;
             summary.bytes += f.size;
           }
-          if (changes.length) plan = { token: randomUUID(), expires: Date.now() + TTL, release, files };
+          if (changes.length) plan = { token: randomUUID(), expires: Date.now() + TTL, release, files, fromPages };
           return { release, summary, token: plan?.token };
         }
 
@@ -190,7 +199,7 @@ export function createUpdater(root, webDir) {
         plan = null;
         const { release, files } = selected;
         let published = null;
-        if (release.index) published = await publishedIndex();
+        if (release.index) published = await publishedIndex(selected.fromPages);
         else {
           try {
             if ((await latest()).sha !== release.sha) throw new Error("GitHub 刚有新提交，请重新检查更新。");

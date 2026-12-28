@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { createUpdater } from "./update.mjs";
 import { inspectFiles, installFiles, recoverUpdate } from "./update-files.mjs";
 
@@ -32,11 +33,24 @@ const noOp = () => {};
 const parent = await fs.realpath(os.tmpdir());
 const testRoot = await fs.mkdtemp(path.join(parent, "quiz-update-test-"));
 const realFetch = globalThis.fetch;
-let head = sha, truncated = false, limited = false, rawDown = false;
+let head = sha, truncated = false, limited = false, rawDown = false, pagesOnly = false;
 globalThis.fetch = async (url, options) => {
   const api = "https://api.github.com/repos/jiangxian349/hcip-datacom-bank";
+  const pages = "https://jiangxian349.github.io/hcip-datacom-bank/";
   const currentTree = hash(Buffer.from(JSON.stringify(tree())));
+  if (pagesOnly) {
+    if (!url.startsWith(pages)) return new Response(null, { status: 503 });
+    const name = url.slice(pages.length).split("?")[0];
+    if (name === "update-index.json") {
+      return Response.json({ date: "2026-12-28T00:00:00Z", files: tree().map(f => [f.path, f.sha, f.size]) });
+    }
+    if (name.startsWith("updates/") && name.endsWith(".gz")) {
+      return new Response(gzipSync(bytes.get(decodeURIComponent(name.slice(8, -3)))));
+    }
+    return new Response(bytes.get("docs/" + name));
+  }
   if (limited && url.startsWith(api)) return new Response(null, { status: 403 });
+  if (rawDown && url.startsWith(pages)) return new Response(null, { status: 404 });
   if (rawDown && url.startsWith("https://raw.githubusercontent.com/")) return new Response(null, { status: 503 });
   if (rawDown && url.startsWith(api + "/git/blobs/")) {
     assert.equal(options.headers.Accept, "application/vnd.github.raw+json");
@@ -158,6 +172,12 @@ try {
     await updater.run("install", fallback.token);
     assert.equal(await read("docs/img/one.png"), "test-image");
     assert.equal((await updater.run("check")).token, undefined);
+    pagesOnly = true;
+    for (const file of ["serve.mjs", "data/test.json", "docs/bank.json", "docs/img/one.png"]) await write(file, "旧文件");
+    const only = await updater.run("check");
+    await updater.run("install", only.token);
+    assert.equal((await updater.run("check")).token, undefined);
+    pagesOnly = false;
     await write("docs/update-index.json", JSON.stringify({ date: "2027-01-01", files: [] }));
     await assert.rejects(updater.run("check"), /比本地版本旧/);
     limited = false;
