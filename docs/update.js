@@ -15,6 +15,7 @@
   }
 
   function localInfo() {
+    if (!Array.isArray(app.bank?.subjects)) return "待修复";
     const subjects = app.bank.subjects;
     const count = subjects.reduce((n, s) => n + s.questions.length, 0);
     return subjects.length + " 科 · " + fmt(count) + " 题 · " + fmt(app.bank.imageCount) + " 张配图";
@@ -56,7 +57,7 @@
     dialog.className = "quiz-update";
     dialog.setAttribute("aria-labelledby", "update-title");
     dialog.setAttribute("aria-describedby", "update-note");
-    document.getElementById("modal").append(dialog);
+    (document.querySelector("#modal.show") || document.body).append(dialog);
     let installing = false, checked, timer, finished = false;
 
     function show(symbol, title, detail, note, action, label, dismiss = "关闭") {
@@ -118,11 +119,12 @@
         show("network", "由本机服务提供题库", "", "请在电脑上双击“启动题库.vbs”，进入设置检查更新。电脑更新完成后，在这里刷新即可。", "reload", "刷新页面");
         return;
       }
-      const res = await fetch("bank.json?t=" + Date.now(), { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(15000) })
+      const res = await fetch("bank.json?t=" + Date.now(), { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(20000) })
         .catch(() => null);
       if (!res?.ok) throw new Error("无法连接在线题库，请检查网络后重试。");
       const stamp = res.headers.get("Last-Modified") || res.headers.get("ETag");
-      if (stamp && stamp === app.bankStamp) {
+      // 同一批 Pages 文件在不同节点的 Last-Modified 可能相差几秒。
+      if (stamp && (stamp === app.bankStamp || Math.abs(Date.parse(stamp) - Date.parse(app.bankStamp)) < 10000)) {
         show("check", "已是最新版本", "", "当前页面与 GitHub Pages 已发布的版本一致。", null, null, "完成");
       } else if (!paused()) {
         show("refresh", "刷新在线题库", "", "将从 GitHub Pages 重新加载程序和题库。学习记录会保留，未提交的练习草稿会清空。", "reload", "刷新页面", "稍后");
@@ -184,5 +186,35 @@
       if (notice) app.util.toast(notice, 5500);
     } catch {}
   });
-  window.QuizUpdate = { open };
+  // 仅用于公开网页。Pages 较慢时，按已部署清单中的对象 ID 从同一仓库读取题库。
+  async function loadOnlineBank(primary, controller) {
+    let timer;
+    const signal = controller.signal;
+    const timeout = setTimeout(() => controller.abort(), 120000);
+    const fallback = new Promise(resolve => {
+      timer = setTimeout(resolve, 8000);
+      primary.catch(resolve);
+    }).then(async () => {
+      document.getElementById("stage").innerHTML = '<div class="card"><p class="empty" role="status">正在从 GitHub 加载题库，请稍候…</p></div>';
+      const index = await fetch("update-index.json", { cache: "no-cache", signal });
+      const record = (await index.json()).files.find(([name]) => name === "docs/bank.json");
+      if (!record || !/^[a-f0-9]{40}$/.test(record[1])) throw new Error("备用清单无效");
+      const res = await fetch("https://api.github.com/repos/jiangxian349/hcip-datacom-bank/git/blobs/" + record[1], {
+        headers: { Accept: "application/vnd.github.raw+json" }, credentials: "omit", signal,
+      });
+      if (!res.ok) throw new Error("GitHub 下载失败");
+      const data = await res.arrayBuffer();
+      const blob = new Blob(["blob " + data.byteLength + "\0", data]);
+      const hash = await crypto.subtle.digest("SHA-1", await blob.arrayBuffer());
+      const hex = Array.from(new Uint8Array(hash), v => v.toString(16).padStart(2, "0")).join("");
+      if (data.byteLength !== record[2] || hex !== record[1]) throw new Error("备用题库校验失败");
+      const bank = JSON.parse(new TextDecoder().decode(data));
+      app.bankStamp = index.headers.get("Last-Modified");
+      return bank;
+    });
+    try { return await Promise.any([primary, fallback]); }
+    finally { clearTimeout(timer); clearTimeout(timeout); controller.abort(); }
+  }
+
+  window.QuizUpdate = { open, loadOnlineBank };
 })();

@@ -2401,12 +2401,18 @@
       if (el) el.textContent = fmtSec((Date.now() - App.sessionStart) / 1000);
     }, 1000);
 
-    fetch("bank.json", { cache: "no-cache" }).then(function (r) {
+    var controller = new AbortController();
+    var bankRequest = fetch("bank.json", { cache: "no-cache", signal: controller.signal }).then(function (r) {
       App.desktop = r.headers.get("X-Quiz-Desktop") === "1";
       App.generation = r.headers.get("X-Quiz-Generation");
       App.bankStamp = r.headers.get("Last-Modified") || r.headers.get("ETag");
+      if (!r.ok) throw new Error("找不到题库文件");
       return r.json();
-    }).then(function (bank) {
+    });
+    if (location.hostname === "jiangxian349.github.io" && window.QuizUpdate?.loadOnlineBank) {
+      bankRequest = window.QuizUpdate.loadOnlineBank(bankRequest, controller);
+    }
+    bankRequest.then(function (bank) {
       App.bank = bank;
       loadProgress();
       var vis = visibleSubjects();
@@ -2492,12 +2498,17 @@
       });
       App._bootHooks.forEach(function (fn) { try { fn(); } catch (e) {} });
     }).catch(function (err) {
-      $("#stage").innerHTML = '<div class="card"><div class="empty">数据加载失败：' + esc(String(err)) + "</div></div>";
+      console.error(err);
+      var repair = App.desktop && window.QuizUpdate;
+      $("#stage").innerHTML = '<div class="card"><div class="empty"><p>题库加载失败。'
+        + (repair ? '可以从 GitHub 检查并补齐文件。' : '请检查网络后重试。') + '</p><br>'
+        + '<button class="btn tonal" type="button" id="retryBank">' + icon("refresh") + (repair ? "检查更新" : "重新加载") + '</button></div></div>';
+      $("#retryBank").onclick = function () { if (repair) window.QuizUpdate.open(); else location.reload(); };
     });
   };
 
   App.hasDrafts = function () {
-    return App.bank.subjects.some(function (s) { return s.questions.some(function (q) { return drafts.has(q); }); });
+    return !!App.bank?.subjects?.some(function (s) { return s.questions.some(function (q) { return drafts.has(q); }); });
   };
 
   App.util = {

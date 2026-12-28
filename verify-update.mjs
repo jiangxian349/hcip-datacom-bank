@@ -32,11 +32,18 @@ const noOp = () => {};
 const parent = await fs.realpath(os.tmpdir());
 const testRoot = await fs.mkdtemp(path.join(parent, "quiz-update-test-"));
 const realFetch = globalThis.fetch;
-let head = sha, truncated = false, limited = false;
-globalThis.fetch = async url => {
+let head = sha, truncated = false, limited = false, rawDown = false;
+globalThis.fetch = async (url, options) => {
   const api = "https://api.github.com/repos/jiangxian349/hcip-datacom-bank";
   const currentTree = hash(Buffer.from(JSON.stringify(tree())));
   if (limited && url.startsWith(api)) return new Response(null, { status: 403 });
+  if (rawDown && url.startsWith("https://raw.githubusercontent.com/")) return new Response(null, { status: 503 });
+  if (rawDown && url.startsWith(api + "/git/blobs/")) {
+    assert.equal(options.headers.Accept, "application/vnd.github.raw+json");
+    const data = [...bytes.values()].find(b => hash(b) === url.split("/").at(-1));
+    assert(data);
+    return new Response(data);
+  }
   if (limited && url.includes("/main/docs/update-index.json?")) {
     return Response.json({ date: "2026-12-28T00:00:00Z", files: tree().map(f => [f.path, f.sha, f.size]) });
   }
@@ -122,6 +129,13 @@ try {
     assert.deepEqual(JSON.parse(await read("docs/bank.json")), bank);
     await assert.rejects(updater.run("install", token), /已失效/);
     assert.equal((await updater.run("check")).token, undefined);
+    rawDown = true;
+    await write("serve.mjs", "// 上一版服务");
+    const rawFallback = await updater.run("check");
+    assert.equal(rawFallback.summary.program, 1);
+    await updater.run("install", rawFallback.token);
+    assert.equal(await read("serve.mjs"), bytes.get("serve.mjs").toString());
+    rawDown = false;
 
     // 模拟文件替换完毕、提交目录刚要改名时进程退出。
     const pending = dest(".quiz-update/pending");

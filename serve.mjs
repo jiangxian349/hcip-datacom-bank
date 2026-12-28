@@ -129,11 +129,11 @@ const server = http.createServer(async (req, res) => {
       res.setHeader("ETag", tag);
       if (req.headers["if-none-match"] === tag) return res.writeHead(304).end();
     }
-    const buf = await fs.readFile(full);
     if (p === "/bank.json") {
       res.setHeader("X-Quiz-Desktop", "1");
       res.setHeader("X-Quiz-Generation", generation);
     }
+    const buf = await fs.readFile(full);
     res.writeHead(200, {
       "content-type": type,
       "cache-control": "no-cache",

@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
 import http from "node:http";
+import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 import { gitHash, inspectFiles, installFiles, recoverUpdate } from "./update-files.mjs";
 
 const REPO = "jiangxian349/hcip-datacom-bank";
@@ -12,13 +15,38 @@ const HASH = /^[a-f0-9]{40}$/;
 const TTL = 15 * 60 * 1000;
 class Unavailable extends Error {}
 
-async function download(url, limit) {
+// 只在用户主动更新时读取已启用的 Windows 手动代理。显式配置的环境变量优先。
+async function useProxy() {
+  if (!http.setGlobalProxyFromEnv) return;
+  if (process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy) {
+    return http.setGlobalProxyFromEnv();
+  }
+  if (process.platform !== "win32" || !process.env.SystemRoot) return;
+  const reg = path.join(process.env.SystemRoot, "System32", "reg.exe");
+  const key = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+  const query = async name => (await promisify(execFile)(reg, ["query", key, "/v", name], {
+    windowsHide: true, timeout: 2000,
+  })).stdout;
+  try {
+    if (!/ProxyEnable\s+REG_DWORD\s+0x1\s*$/i.test(await query("ProxyEnable"))) return;
+    const value = (await query("ProxyServer")).match(/ProxyServer\s+REG_SZ\s+(.+)/i)?.[1]?.trim();
+    const proxy = value?.includes("=") ? value.match(/(?:^|;)\s*https=([^;]+)/i)?.[1] : value;
+    if (!proxy || !/^(?:https?:\/\/)?(?:[\w.-]+|\[[\da-f:]+\]):\d{1,5}$/i.test(proxy)) return;
+    return http.setGlobalProxyFromEnv({ HTTPS_PROXY: proxy.includes("://") ? proxy : "http://" + proxy });
+  } catch { /* 注册表不可读时使用 Node.js 默认的网络设置。 */ }
+}
+
+async function download(url, limit, retries = 0) {
   if (!globalThis.fetch) throw new Error("在线更新需要 Node.js 18 或更高版本，请升级 Node.js。");
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const accept = url.startsWith(API + "/git/blobs/") ? "application/vnd.github.raw+json"
+    : url.startsWith(API) ? "application/vnd.github+json" : "*/*";
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController();
+    let timer = setTimeout(() => controller.abort(), 12000);
     try {
       const response = await fetch(url, {
-        cache: "no-store", redirect: "error", signal: AbortSignal.timeout(limit > 8 * 1024 * 1024 ? 45000 : 12000),
-        headers: { "User-Agent": "Local-Quiz-Updater", Accept: url.startsWith(API) ? "application/vnd.github+json" : "*/*" },
+        cache: "no-store", redirect: "error", signal: controller.signal,
+        headers: { "User-Agent": "Local-Quiz-Updater", Accept: accept },
       });
       if (!response.ok) {
         await response.body?.cancel();
@@ -27,24 +55,28 @@ async function download(url, limit) {
         }
         throw new Unavailable("GitHub 下载失败（HTTP " + response.status + "），请稍后重试。");
       }
+      // 慢速网络只要还在传输就继续下载，不用固定总时长截断大题库。
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(), 30000);
       const chunks = [];
       let size = 0;
       for await (const chunk of response.body) {
+        timer.refresh();
         size += chunk.length;
         if (size > limit) throw new Error("GitHub 返回的文件超过预期大小，已停止更新。");
         chunks.push(chunk);
       }
       return Buffer.concat(chunks, size);
     } catch (error) {
-      if (!(error instanceof TypeError) && error.name !== "TimeoutError") throw error;
-      if (!attempt) { await delay(500); continue; }
+      if (!(error instanceof TypeError) && !controller.signal.aborted) throw error;
+      if (attempt < retries) { await delay(500); continue; }
       throw new Unavailable("无法连接 GitHub，请检查网络或代理后重试。离线练习仍可使用。");
-    }
+    } finally { clearTimeout(timer); }
   }
 }
 
 async function metadata(route, limit) {
-  const data = await download(API + route, limit);
+  const data = await download(API + route, limit, 1);
   try { return JSON.parse(data); }
   catch { throw new Error("GitHub 返回的版本信息无法读取，请稍后重试。"); }
 }
@@ -58,15 +90,32 @@ async function latest() {
   return { sha, tree, date, title: String(head.commit.message).split("\n")[0].slice(0, 140) };
 }
 
-async function rawFile(release, file) {
-  const remote = file.name.split("/").map(encodeURIComponent).join("/");
-  const url = release.index ? RAW + "/main/" + remote + "?v=" + file.sha : RAW + "/" + release.sha + "/" + remote;
-  try { return await download(url, file.size); }
-  catch (error) {
-    if (!(error instanceof Unavailable) || !remote.startsWith("docs/")) throw error;
-    // Pages 可能比 main 晚几分钟，只有与已确认的文件哈希一致时才会安装。
-    return download(PAGES + remote.slice(5) + "?v=" + file.sha, file.size);
-  }
+function fileDownloader(release, published) {
+  let rawAvailable = true;
+  return async file => {
+    if (published && file.name === INDEX) return published.data;
+    const remote = file.name.split("/").map(encodeURIComponent).join("/");
+    const raw = release.index ? RAW + "/main/" + remote + "?v=" + file.sha : RAW + "/" + release.sha + "/" + remote;
+    const sources = [];
+    if (remote.startsWith("docs/")) sources.push(PAGES + remote.slice(5) + "?v=" + file.sha);
+    sources.push(API + "/git/blobs/" + file.sha);
+    // 当前网络若连不上 Raw，后面的文件先走 Pages 或仓库的 Git Blob 接口。
+    if (rawAvailable) sources.unshift(raw);
+    else sources.push(raw);
+    for (const url of sources) {
+      try {
+        const data = await download(url, file.size, url === sources.at(-1) ? 1 : 0);
+        if (url === raw) rawAvailable = true;
+        // Pages 可能还在部署，不能用旧文件替代已经确认的版本。
+        if (url.startsWith(PAGES) && gitHash(data) !== file.sha) continue;
+        return data;
+      } catch (error) {
+        if (!(error instanceof Unavailable)) throw error;
+        if (url === raw) rawAvailable = false;
+        if (url === sources.at(-1)) throw error;
+      }
+    }
+  };
 }
 
 // 共享网络用尽匿名 API 配额时，仍可用同一仓库随版本发布的文件清单。
@@ -91,7 +140,7 @@ async function publishedIndex() {
 async function snapshot(cached) {
   try {
     const release = await latest();
-    if (!cached?.release.index && cached?.release.tree === release.tree) return { release, entries: cached.entries };
+    if (cached?.release.tree === release.tree) return { release, entries: cached.entries };
     const tree = await metadata("/git/trees/" + release.tree + "?recursive=1", 8 * 1024 * 1024);
     if (tree.sha !== release.tree || tree.truncated !== false || !Array.isArray(tree.tree)) {
       throw new Error("GitHub 文件清单不完整，暂时无法更新。");
@@ -116,8 +165,7 @@ export function createUpdater(root, webDir) {
       busy = true;
       let restoreProxy;
       try {
-        // Node.js 24+ 可直接沿用电脑环境变量里的 HTTPS 代理。
-        restoreProxy = http.setGlobalProxyFromEnv?.();
+        restoreProxy = await useProxy();
         report("checking");
         if (action === "check") {
           plan = null;
@@ -153,7 +201,7 @@ export function createUpdater(root, webDir) {
         }
         const expected = release.index ? release.sha : files.find(f => f.name === INDEX)?.sha;
         if (published && published.release.sha !== expected) throw new Error("发布清单已变化，请重新检查更新。");
-        const getFile = f => published && f.name === INDEX ? published.data : rawFile(release, f);
+        const getFile = fileDownloader(release, published);
         const result = await installFiles(root, webDir, release, files, getFile, report);
         return { release, ...result };
       } finally {
