@@ -32,7 +32,7 @@
     var fav = new Set(current.fav);
     api.App.subject.questions.forEach(function (q) {
       var group = byType[q.type] || (byType[q.type] = { total: 0, done: 0, wrong: 0, fav: 0 });
-      group.total++;
+      if (q.answerStatus !== "pending") group.total++;
       if (current.answers[q.id]) group.done++;
       if (wrong.has(q.id)) group.wrong++;
       if (fav.has(q.id)) group.fav++;

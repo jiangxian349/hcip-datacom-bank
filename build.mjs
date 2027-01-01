@@ -91,6 +91,7 @@ for (const f of files) {
       answerDisplay: answerDisplay(q.type, q.answer, options),
       explanation: clean(expl),
     };
+    if (q.answerStatus) item.answerStatus = q.answerStatus;
     if (q.topicId) item.topicId = q.topicId;
     if (q.topicName) item.topicName = q.topicName;
     if (q.sourceKey) item.sourceKey = q.sourceKey;

@@ -129,8 +129,9 @@
 
   /* ============ 配置 ============ */
   function sourcePool(c) {
-    if (c.source === "ALL") return App.subject.questions;
-    return App.subject.questions.filter(function (q) { return q.sourceId === c.source; });
+    return App.subject.questions.filter(function (q) {
+      return q.answerStatus !== "pending" && (c.source === "ALL" || q.sourceId === c.source);
+    });
   }
   function examPool(c) {
     return sourcePool(c).filter(function (q) { return c.types.indexOf(q.type) >= 0; });
@@ -236,6 +237,8 @@
         + '<section class="exam-guide"><h3>考试说明</h3>'
         + '<p>时长填 0 表示不限时。限时考试到点自动交卷，退出后继续计时。</p>'
         + '<p>每题 1 分，部分答对不得分。作答自动保存，错题和未答题会加入错题本。</p>'
+        + (App.subject.questions.some(function (q) { return q.answerStatus === "inferred"; }) ? '<p>免责声明　标有 AI 推算的题目按参考答案判分，可能有误，请以老师或官方答案为准。</p>' : '')
+        + (App.subject.questions.some(function (q) { return q.answerStatus === "pending"; }) ? '<p>待核对的题目仅供练习时查阅，不参加组卷。</p>' : '')
         + (counts.CASE ? '<p>案例题请在「练习」中自评。</p>' : '')
         + '</section>' + historyHTML(U.cur().exams) + '</aside></div></div>';
     }
@@ -300,6 +303,7 @@
       + '<div class="card-head"><div class="meta">'
       + '<span id="examProgress">第 ' + (ex.idx + 1) + ' / ' + total + ' 题</span>'
       + '<span class="pill">' + U.TYPES[q.type] + "</span>"
+      + (q.answerStatus === "inferred" ? '<span class="pill warn">AI 推算答案，仅供参考</span>' : '')
       + '<span class="exam-source">' + U.esc(U.sourceLabel(q)) + "</span>"
       + '<span id="examAnsPill" style="' + (a ? "" : "display:none") + '">已作答</span>'
       + "</div>"
@@ -536,8 +540,8 @@
     var html = '<article class="review"><header><span class="pill">第 ' + x.position + ' 题</span>'
       + '<span>' + U.TYPES[x.q.type] + ' · ' + U.esc(U.sourceLabel(x.q)) + '</span>'
       + (x.blank ? '<span class="mine blank">未作答</span>' : x.q.fillLabels ? '' : '<span class="mine">你的答案 ' + U.esc(x.mine || "（空）") + '</span>')
-      + (x.q.fillLabels ? '<span>逐空核对</span>' : '<span class="right">正确答案 ' + U.esc(x.right) + '</span>')
-      + (original ? '<small class="orig-tag">' + (x.q.sourceNumber ? "原卷答案 " : "原题答案 ") + U.esc(original) + '</small>' : '') + '</header>'
+      + (x.q.fillLabels ? '<span>逐空核对</span>' : '<span class="right">' + (x.q.answerStatus === "inferred" ? "参考答案（AI 推算） " : "正确答案 ") + U.esc(x.right) + '</span>')
+      + (original ? '<small class="orig-tag">' + (x.q.answerStatus === "inferred" ? "按原选项顺序 " : x.q.sourceNumber ? "原卷答案 " : "原题答案 ") + U.esc(original) + '</small>' : '') + '</header>'
       + (x.q.caseStem ? '<div class="casebox">' + x.q.caseStem + '</div>' : '')
       + reviewBodyHTML(x)
       + (x.q.coach && U.coachHTML ? U.coachHTML(x.q) : "")

@@ -530,7 +530,7 @@
     var n = q.options.length;
     var idx = [];
     for (var i = 0; i < n; i++) idx.push(i);
-    if (!App.settings.shuffleOptions || n < 2) return idx;
+    if (!App.settings.shuffleOptions || n < 2 || q.answerStatus === "pending") return idx;
     if (q.type === "JUDGE") return idx; /* 判断题保持 正确/错误 顺序 */
     if (App.practice.order === "RANDOM") return roundOptions(q, idx);
     var c = App.practice.permCache;
@@ -700,7 +700,7 @@
     saveProgress();
   }
   function isUnlocked(q) {
-    if (!q) return false;
+    if (!q || q.answerStatus === "pending") return false;
     if (App.practice.judged) return false;
     if (App.practice.redoing[q.id]) return true;
     var st0 = cur().answers[q.id];
@@ -793,7 +793,7 @@
       var inType = p.type === "ALL" || p.type === q.type;
       var inTopic = p.topic === "ALL" || p.topic === q.topicId;
       var inScope = scope === "ALL" || (scope === "WRONG" && wrong.has(q.id) && (!p.reviewIds || p.reviewIds.has(q.id)))
-        || (scope === "UNANSWERED" && !s.answers[q.id]) || (scope === "FAV" && fav.has(q.id));
+        || (scope === "UNANSWERED" && q.answerStatus !== "pending" && !s.answers[q.id]) || (scope === "FAV" && fav.has(q.id));
       if (inScope && inType && inTopic && q.sourceId) {
         sources.ALL++;
         sources[q.sourceId] = (sources[q.sourceId] || 0) + 1;
@@ -801,7 +801,7 @@
       if (p.source !== "ALL" && p.source !== q.sourceId) return;
       if (inType && inTopic) {
         scopes.ALL++;
-        if (!s.answers[q.id]) scopes.UNANSWERED++;
+        if (q.answerStatus !== "pending" && !s.answers[q.id]) scopes.UNANSWERED++;
         if (wrong.has(q.id)) scopes.WRONG++;
         if (fav.has(q.id)) scopes.FAV++;
         if (inScope) list.push(q);
@@ -897,7 +897,8 @@
         out += "**参考回答要点：**\n\n" + String(q.answer || "").trim() + "\n\n";
       } else {
         q.options.forEach(function (o) { out += "- **" + o.label + ".** " + mdOf(o.value).split("\n").join(" ") + "\n"; });
-        out += "\n**答案：** " + answerLetters(q.answer).join("") + "\n\n";
+        out += q.answerStatus === "pending" ? "\n**待核对，不计分**\n\n"
+          : (q.answerStatus === "inferred" ? "\n**参考答案（AI 推算）：** " : "\n**答案：** ") + answerLetters(q.answer).join("") + "\n\n";
       }
       if (q.coach) {
         out += "**教练复盘（" + q.coach.tag + "）：** " + q.coach.diag + "\n\n";
@@ -1002,8 +1003,10 @@
   }
   // 练习页按当前题单计算，学习进度按整科计算。每题只取最近一次已提交的记录。
   function answerStats(questions, byType) {
-    var answers = cur().answers, done = 0, right = 0;
+    var answers = cur().answers, done = 0, right = 0, total = 0;
     questions.forEach(function (q) {
+      if (q.answerStatus === "pending") return;
+      total++;
       var group = byType && (byType[q.type] || (byType[q.type] = { total: 0, done: 0, right: 0 }));
       if (group) group.total++;
       var record = answers[q.id];
@@ -1015,7 +1018,7 @@
         if (group) group.right++;
       }
     });
-    return { total: questions.length, done: done, right: right };
+    return { total: total, done: done, right: right };
   }
   function percent(n, total) {
     if (!total) return "—";
@@ -1080,16 +1083,17 @@
   }
   function sheetHTML(stats) {
     var total = stats.total, done = stats.done, right = stats.right;
+    var count = App.practice.list.length;
     var completion = total ? done * 100 / total : 0;
     return '<div class="drawer-mask" data-act="closeDrawer"></div><aside class="overview" id="practiceSheet" aria-label="本轮答题卡">'
       + '<div class="sheet-head"><h2>答题卡</h2>'
       + '<span class="sheet-time" title="本次使用时长">' + icon("timer") + '<time id="sessionTime">' + fmtSec((Date.now() - App.sessionStart) / 1000) + '</time></span>'
       + '<button type="button" class="icon-btn sheet-more" popovertarget="sheetMenu" title="更多操作" aria-label="答题卡更多操作" aria-haspopup="menu">' + icon("more") + '</button>'
       + '<div class="pick-menu" role="menu" aria-label="更多操作" id="sheetMenu" popover>'
-      + '<button type="button" data-act="exportMd" role="menuitem"' + (total ? "" : " disabled") + '>' + icon("download") + '<span>导出本轮题目<small>' + total + ' 题 · Markdown</small></span></button>'
+      + '<button type="button" data-act="exportMd" role="menuitem"' + (count ? "" : " disabled") + '>' + icon("download") + '<span>导出本轮题目<small>' + count + ' 题 · Markdown</small></span></button>'
       + '<button type="button" data-act="shortcuts" role="menuitem">' + icon("keyboard") + '练习快捷键</button></div>'
       + '<button type="button" class="icon-btn sheet-close" data-act="closeDrawer" aria-label="关闭答题卡">' + icon("close") + '</button></div>'
-      + '<div class="sheet-info"><span>已答 <strong>' + done + '</strong> / ' + total + '</span>' + accuracyHTML(stats) + '</div>'
+      + '<div class="sheet-info"><span>已答 <strong>' + done + '</strong> / ' + total + (count > total ? ' · 待核对 ' + (count - total) : '') + '</span>' + accuracyHTML(stats) + '</div>'
       + '<div class="thin-track" role="progressbar" aria-label="本轮已答比例" aria-valuenow="' + Math.round(completion) + '"><i style="width:' + completion + '%"></i></div>'
       + '<div class="legend"><span class="right">正确 ' + right + '</span><span class="wrong">错误 ' + (done - right) + '</span><span>未答 ' + (total - done) + '</span></div>'
       + '<div class="numbers" id="numbers"></div><div id="sheetPager"></div></aside>';
@@ -1116,7 +1120,7 @@
       var r = s.answers[q.id], current = i === p.idx;
       var cls = r ? (r.correct ? "ok" : "no") : "";
       var source = q.sourceKey || q.sourceNumber || i + 1 !== q.num ? "，" + sourceLabel(q) : "";
-      var label = "第 " + (i + 1) + " 题" + esc(source) + (r ? (r.correct ? "，正确" : "，错误") : "，未答");
+      var label = "第 " + (i + 1) + " 题" + esc(source) + (q.answerStatus === "pending" ? "，待核对，不计分" : r ? (r.correct ? "，正确" : "，错误") : "，未答");
       return '<button type="button" class="' + cls + (current ? " cur" : "") + '" data-jump="' + i + '" aria-label="' + label
         + '" title="' + label + '"' + (current ? ' aria-current="step"' : '') + '>' + (i + 1) + '</button>';
     }).join("") || '<p class="sheet-empty">暂无可练习的题目</p>';
@@ -1156,10 +1160,11 @@
       }).join("");
       return '<div class="study-layout"><section class="study-main panel"><header><h1>学习进度</h1>'
         + '<button class="btn filled" ' + (App.practice.list.length ? 'data-view="practice"' : 'data-act="allQuestions"') + '>' + (App.practice.list.length && (done || App.practice.idx) ? "继续练习" : "开始练习") + icon("arrowRight") + '</button></header>'
-        + '<div class="study-summary"><div class="completion-ring" style="--pct:' + percent(done, qs.length) + '"><b>' + percent(done, qs.length) + '</b><span>完成度</span></div>'
-        + '<dl>' + metric("已答", done + '<small> / ' + qs.length + '</small>') + metric("正确", right, "done-ok") + metric("错误", done - right, "done-bad") + metric("正确率", percent(right, done)) + '</dl></div>'
+        + (qs.length > stats.total ? '<p>有 ' + (qs.length - stats.total) + ' 题待核对，不计入学习进度。</p>' : '')
+        + '<div class="study-summary"><div class="completion-ring" style="--pct:' + percent(done, stats.total) + '"><b>' + percent(done, stats.total) + '</b><span>完成度</span></div>'
+        + '<dl>' + metric("已答", done + '<small> / ' + stats.total + '</small>') + metric("正确", right, "done-ok") + metric("错误", done - right, "done-bad") + metric("正确率", percent(right, done)) + '</dl></div>'
         + '<h2>各题型进度</h2><table class="study-table"><thead><tr><th>题型</th><th>已答 / 总数</th><th>答对</th><th>正确率</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></section>'
-        + '<aside class="study-links panel"><h2>专项练习</h2>' + resume("UNANSWERED", "circle", "未答题", qs.length - done)
+        + '<aside class="study-links panel"><h2>专项练习</h2>' + resume("UNANSWERED", "circle", "未答题", stats.total - done)
         + resume("WRONG", "wrong", "错题本", s.wrong.length) + resume("FAV", "star", "收藏夹", s.fav.length)
         + (s.wrong.length > done - right ? '<p>错题本还包括模拟考试中的未答题。</p>' : '') + '</aside></div>';
     }
@@ -1265,6 +1270,8 @@
         + '<button type="button" class="btn redo-btn" data-act="redo">' + icon("refresh") + '重做</button></div>';
     }
 
+    var inferred = q.answerStatus === "inferred", pending = q.answerStatus === "pending";
+    var ansHeading = pending ? "待核对 · 不计分" : inferred ? "参考答案（AI 推算）" : q.type === "CASE" ? "参考回答要点" : "正确答案";
     var ansContent = "", summary = "";
     if (q.type === "DRAG") {
       ansContent = renderDragAnswerBoard(q, null);
@@ -1287,14 +1294,13 @@
           + (showText ? '<span>' + o.value + '</span>' : '') + '</div>';
       }).join("");
       if (displayLetters !== correctLetters.join("")) {
-        ansContent += '<span class="orig-tag">' + (q.sourceNumber ? "原卷答案 " : "原题答案 ") + esc(correctLetters.join("、")) + '</span>';
+        ansContent += '<span class="orig-tag">' + (inferred ? "按原选项顺序 " : q.sourceNumber ? "原卷答案 " : "原题答案 ") + esc(correctLetters.join("、")) + '</span>';
       }
       if (compact && correct.length) {
-        summary = '<div class="answer-summary"><h4>正确答案</h4>' + ansContent + '</div>';
+        summary = '<div class="answer-summary"><h4>' + ansHeading + '</h4>' + ansContent + '</div>';
       }
     }
 
-    var ansHeading = q.type === "CASE" ? "参考回答要点" : "正确答案";
     var coachBlock = coachHTML(q);
     var explBlock = (q.type === "CASE" && !q.explanation)
       ? ""
@@ -1327,6 +1333,8 @@
       meta += '<span class="source-number">原题 ' + q.num + '</span>';
     }
     var alert = (q.firstStatus === "UNANSWERED" ? '<span class="pill warn">首刷未答</span>' : "") + revPill + prevWrongPill;
+    if (inferred) alert += '<span class="pill warn">AI 推算答案，仅供参考</span>';
+    if (pending) alert += '<span class="pill warn">题干与选项不符，暂不判分</span>';
     var fav = s.fav.includes(q.id);
     var showCheat = q.topicId && App.subject.topics && App.subject.topics.length;
     return '<section class="card" data-qtype="' + q.type + '" style="--fs:' + fs + 'px">'
@@ -1476,7 +1484,7 @@
   }
   function commit() {
     var q = App.practice.list[App.practice.idx];
-    if (!q) return;
+    if (!q || q.answerStatus === "pending") return;
     clearAutoTimer();
     clearDragSelection();
     var s = cur();
